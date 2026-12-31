@@ -52,6 +52,13 @@ Supports **DX11** and **DX12** games that do not ship DLSS/FSR/XeSS.
 2. Place models and Agility SDK binaries under `<game>\OpenNR\models\public\` and `<game>\OpenNR\D3D12\`.
 3. Press **`End`** (the built-in Standalone default hotkey) in-game to open the OpenNR overlay.
 
+## Settings
+
+- **Standalone:** `<game>\OpenNR\OpenNR.ini`. The Standalone package includes this file with all default settings and a short comment for each key. The same commented file is available as [OpenNR.ini](OpenNR.ini).
+- **OptiScaler:** the `[Plugin.OpenNR]` section of `OptiScaler.ini`. It uses the same keys and defaults as `[Plugin.OpenNR]` in [OpenNR.ini](OpenNR.ini). The OpenNR Denoiser has its own settings in `OptiScaler\custom\OpenNR\dlssd\OpenNR_dlssd.ini`.
+
+You can also change settings in the OpenNR overlay. Close the game before editing the settings file.
+
 ## GPU & Driver Requirements
 
 OpenNR runs on any DirectX 12 GPU via its `cs_6_2` HLSL fallback, and automatically accelerates matrix operations with **DirectX 12 Shader Model 6.10 LinAlg Matrix (`dx::linalg`)** when supported by the driver and Agility SDK 1.621+:
