@@ -4,7 +4,7 @@
 
 [![Website](https://img.shields.io/badge/Website-opennr.dev-0A7EA4)](https://opennr.dev) [![Version](https://img.shields.io/badge/Version-v1-blue)](https://github.com/ivlovric/OpenNR/releases) [![Build](https://img.shields.io/badge/Build-2026--12--31-informational)](https://github.com/ivlovric/OpenNR/releases) [![Code license: MIT](https://img.shields.io/badge/Code%20license-MIT-green)](LICENSE) [![Hugging Face Model](https://img.shields.io/badge/Hugging%20Face-Model-FFD21E?logo=huggingface&logoColor=black)](https://huggingface.co/Ivlovric/OpenNR) [![Platform](https://img.shields.io/badge/Platform-DirectX%2012%20%2F%20Windows-lightgrey)](#gpu--driver-requirements)
 
-**OpenNR** is an open, pure DirectX 12 HLSL real-time neural rendering plugin for PC games. It runs neural enhancers, 1-step neural diffusers, and ray-reconstruction denoisers directly inside a game's DX12 command stream using Shader Model 6.10 LinAlg Matrix (`dx::linalg`) with an automatic `cs_6_2` HLSL fallback—with zero vendor runtime dependencies (no TensorRT, OpenVINO, or ROCm DLLs required).
+**OpenNR** is an open, pure DirectX 12 HLSL real-time neural rendering plugin for PC games. It runs neural enhancers, 1-step neural diffusers, and ray-reconstruction denoisers directly inside a game's DX12 command stream using Shader Model 6.10 LinAlg Matrix (`dx::linalg`), with an automatic `cs_6_2` HLSL fallback for OpenNR Enhancer and OpenNR Denoiser, while OpenNR Diffuser models require SM 6.10 LinAlg—with zero vendor runtime dependencies (no TensorRT, OpenVINO, or ROCm DLLs required).
 
 **Website:** [opennr.dev](https://opennr.dev): models, comparisons, install guide and research.
 
@@ -61,9 +61,18 @@ You can also change settings in the OpenNR overlay. Close the game before editin
 
 ## GPU & Driver Requirements
 
-OpenNR runs on any DirectX 12 GPU via its `cs_6_2` HLSL fallback, and automatically accelerates matrix operations with **DirectX 12 Shader Model 6.10 LinAlg Matrix (`dx::linalg`)** when supported by the driver and Agility SDK 1.621+:
-- **Intel Arc B-series (Battlemage):** Intel Graphics Driver supporting Agility SDK 1.621 / SM 6.10 LinAlg (XMX acceleration).
-- **NVIDIA RTX & AMD RDNA:** Latest drivers with DirectX 12 SM 6.10 LinAlg Matrix support (Wave32 / 25.5 KB SLM kernels included).
+OpenNR runs on DirectX 12 GPUs. With a driver that exposes **Shader Model 6.10 LinAlg Matrix (`dx::linalg`)** (Agility SDK 1.621+), the networks run on the GPU's matrix units. Without it, OpenNR Enhancer and OpenNR Denoiser use a slower standard HLSL compute fallback, and OpenNR Diffuser models are unavailable.
+
+| GPU | SM 6.10 LinAlg | Driver |
+|---|---|---|
+| Intel Arc B-Series, Intel Core Ultra 200V / Series 3 | Yes | [Intel Graphics Beta Preview Driver](https://www.intel.com/content/www/us/en/download/934191/Intel-Graphics-Beta-Feature-Driver.html) 32.0.101.9263 or newer. The regular WHQL driver 32.0.101.9261 does not include LinAlg. |
+| Intel Arc A-Series | No | Fallback only. |
+| AMD Radeon RX 9000, Radeon AI PRO R9700 / R9600 | Yes | [AMD Software: Agility SDK Retail Edition 26.20.12.04](https://www.amd.com/en/resources/support-articles/release-notes/RN-RAD-MS-AGILITY-SDK-26-20-12-04.html) |
+| AMD Radeon RX 7000 and older | No | Fallback only. |
+| NVIDIA GeForce RTX (all) | Yes | [NVIDIA developer driver 635.05](https://developer.nvidia.com/downloads/assets/secure/geforce-drivers/635.05_gameready_win11_win10-dch_64bit_international.exe) (free NVIDIA Developer Program account required). |
+| Qualcomm Adreno (Windows on Snapdragon) | Planned | A future [Qualcomm driver](https://softwarecenter.qualcomm.com/catalog/item/Windows_Graphics_Driver). Fallback until then. |
+
+Full driver guide: [opennr.dev/install](https://opennr.dev/install#drivers).
 
 ## Model Downloads
 
