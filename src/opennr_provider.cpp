@@ -110,13 +110,11 @@ struct Settings {
     float tblend = 0.0f;   // [tblend 2026-12-02] extra temporal blend toward the reprojected history (0 = off = old behaviour), key TemporalBlend, 0..0.95
     VoxStabCfg vs;   // [voxstab] VoxStab* keys (vox_stab.h), defaults = stable tracking
     int voxHdr = -1;
-    float voxRgbStrength = 1.0f;   // [vox_rgb_gate] VoxRgbStrength (0..2), direct vox9 RGB bounce gain   // [hdrvox] VoxelHdr: -1 auto (on when the network name contains "hdr"), 0 off (old clip^2.2 write, older enhancer models), 1 on
+    float voxRgbStrength = 1.0f;   // [vox_rgb_gate] VoxRgbStrength (0..2), direct voxel RGB bounce gain   // [hdrvox] VoxelHdr: -1 auto (on when the network name contains "hdr"), 0 off (old clip^2.2 write, older enhancer models), 1 on
     // [mvfix] disocclusion handling of the MV reprojection (history + lagged delta): 2x2 depth test, MV consistency check
     // (stand-in for the training fwd/bwd flow check), unwarped fallback for rejected delta pixels. Off = old behaviour.
     bool reprojFix = true; float mvCheckRel = 0.5f, mvCheckAbs = 1.0f;
     int backend = 0;   // [hlsl] Backend: 0 = ONNX Runtime + DirectML (own queue, lag >= 1), 1 = HLSL (.onrp, recorded into the game command list, lag 0)
-    // [gauss] OffscreenMemory = Voxel | Gauss (used when VoxelMemory is on; single-frame probe = voxel recipe either way)
-    int offMem = 0; int gaussBudget = 100000; float gaussCosMin = 0.5f;
     bool zt = false; int ztMode = 3;   // [zt] RR denoiser (runs in the dlssd stub): 0 A-SVGF 3x3 (3p), 1 A-SVGF 3x3 (4p), 2 FLR S8K8 (SM6.10), 3 OpenNR Denoiser (SM 6.10 or HLSL, default) [rrfix 2026-12-13]
     float ipScale = 0.6f, denoise = 0.5f; int ipEvery = 30;   // [condip] optional model inputs ip_scale / denoise; scene IP encoder refresh every N net runs
 };
@@ -129,9 +127,9 @@ static Settings g_set;
 static Settings GetSet() {
     std::lock_guard<std::mutex> l(g_setMx);
     Settings s = g_set;
-    // [rebuild2 2026-12-18] fixed background behaviour: voxels only (no Gauss), stable voxel tracking always on,
+    // fixed background behaviour: stable voxel tracking always on,
     // disocclusion fix (mvfix) always on; removed denoiser IDs 0/2/5/6 -> OpenNR Denoiser (3); removed view "signed heatmap" (2) -> result (0)
-    s.offMem = 0; s.vs.on = true; s.reprojFix = true;
+    s.vs.on = true; s.reprojFix = true;
     if (s.ztMode != 1 && s.ztMode != 4) s.ztMode = 3;
     if (s.mode == 2) s.mode = 0;
     return s;
@@ -583,7 +581,7 @@ struct OrtSess {
     std::wstring path;
     int w = 0, h = 0;
     std::string net;
-    std::vector<std::string> inNames; int voxC = 7;   // [R26] vox channels of the model (7 or 9)
+    std::vector<std::string> inNames; int voxC = 7;   // vox channels of the model (7 or 9)
     std::string outName;
     uint64_t lastUse = 0;
     // [condip] optional conditioning inputs (bound only if the model declares them) + companion scene IP encoder
@@ -1063,9 +1061,7 @@ struct Params {   // must match opennr.hlsl Params (48 dwords)
     uint32_t text[20];
 };
 static_assert(sizeof(Params) == 48 * 4, "Params");
-namespace gs { struct CtxStyle; static void Destroy(CtxStyle* s); }   // [genstyle] gen_style_impl.h
 struct Ctx {
-    gs::CtxStyle* style = nullptr;   // [genstyle] generative style mode state (lazy)
     ffxContext real = nullptr; bool chained = false;
     ComPtr<ID3D12Device> dev; uint32_t createFlags = 0;
     ComPtr<ID3D12RootSignature> rs; ComPtr<ID3D12PipelineState> psoCopy, psoPack, psoApply, psoFormDisp, psoHist, psoFinal;
@@ -1095,7 +1091,7 @@ struct Ctx {
     std::atomic<int> voxSlot[NIN] = {};                     // 1: vox[slot] holds the probe of the frame packed in slot
     std::unique_ptr<VoxProbe> vp; bool vpFailed = false, voxZeroed = false;
     uint32_t frame = 0, histCount = 0;
-    uint32_t voxPrevFrame = 0, voxPrevW = 0, voxPrevH = 0; bool voxMemPrev = false; int gaussLogged = -1;   // [voxmem] continuity for the pose fit
+    uint32_t voxPrevFrame = 0, voxPrevW = 0, voxPrevH = 0; bool voxMemPrev = false;   // [voxmem] continuity for the pose fit
     // [voxstab] hist ring continuity (last two packed frames) and reset / keep counters since the last stat line
     uint32_t ringLastF = 0, ringLastW = 0, ringLastH = 0, ringPrevF = 0, ringPrevW = 0, ringPrevH = 0;
     uint32_t voxCpuCnt[VR_NCPU] = {}, voxKeepGap = 0, voxKeepRes = 0, voxLogN = 0, voxLogDropped = 0; std::chrono::steady_clock::time_point voxLogT{};
@@ -2340,7 +2336,6 @@ static void TeardownCtx(Ctx* c, const ffxAllocationCallbacks* memCb) {
     if (c->xessCtx && g_xess.destroy) { auto xr = g_xess.destroy(c->xessCtx); if (xr != XESS_RESULT_SUCCESS) Log("xessDestroyContext %d", (int)xr); c->xessCtx = nullptr; c->xessReady = false; }
     ID3D12Device* dev = c->dev.Get();
     // drop per-context D3D resources before the VRAM sample
-    if (c->style) { gs::Destroy(c->style); c->style = nullptr; }   // [genstyle]
     c->rs.Reset(); c->psoCopy.Reset(); c->psoPack.Reset(); c->psoApply.Reset(); c->psoFormDisp.Reset(); c->psoHist.Reset(); c->psoFinal.Reset(); c->finBuf[0].Reset(); c->finBuf[1].Reset(); c->finOld.clear(); c->heap.Reset();
     for (auto& r : c->rgb) r.Reset(); for (auto& r : c->dep) r.Reset(); for (auto& r : c->delta) r.Reset();
     for (auto& r : c->snap) r.Reset(); c->snA.Reset(); c->snL.Reset(); c->genOff.Reset(); c->psoGen.Reset(); c->psoGenCopy.Reset(); c->gValid = false;   // [genrgb]
@@ -2873,8 +2868,6 @@ static void HlslRecord(ID3D12GraphicsCommandList* cl, Ctx* c, const ModelFile* m
     c->voxUsed = voxLive; c->netMs = c->hlGpuMs.load(); c->sessNet = m->net; c->lag = 0;
 }
 
-#include "gen_style_impl.h"   // [genstyle]
-namespace gs { static void Destroy(CtxStyle* s) { if (s) { Release(*s); delete s; } } }
 extern "C" __declspec(dllexport) ffxReturnCode_t ffxDispatch(ffxContext* context, const ffxDispatchDescHeader* desc) {
     FfxGate gate;
     if (!gate.first) { Log("reentrant ffxDispatch rejected (depth %d)", g_ffxDepth); return FFX_API_RETURN_ERROR; }
@@ -3254,8 +3247,6 @@ extern "C" __declspec(dllexport) ffxReturnCode_t ffxDispatch(ffxContext* context
                     }
                     vo.thGame = (u->cameraFovAngleVertical > 0.05f && u->cameraFovAngleVertical < 3.0f) ? std::tan(u->cameraFovAngleVertical * 0.5f) : 0.f;   // 0 -> training 60 deg
                     vo.dbg = st.mode == 5 ? 1 : st.mode == 6 ? 2 : 0;
-                    vo.gauss = st.voxMem && st.offMem == 1; vo.gBudget = (uint32_t)std::clamp(st.gaussBudget, 1000, 262144); vo.gCosMin = std::clamp(st.gaussCosMin, 0.05f, 1.0f);   // [gauss]
-                    if ((int)vo.gauss != c->gaussLogged) { c->gaussLogged = (int)vo.gauss; Log("offscreen memory: %s (budget %u, cos min %.2f)", vo.gauss ? "Gauss" : "Voxel", vo.gBudget, vo.gCosMin); }
                     {   // [hdrvox] HDR voxel write: explicit VoxelHdr, or auto from the network name
                         std::string nl = m->net; for (auto& ch : nl) ch = (char)tolower((unsigned char)ch);
                         vo.hdr = (P.flags & 4) == 0 && (st.voxHdr == 1 || (st.voxHdr < 0 && (nl.find("hdr") != std::string::npos || OpenNRLegacyEnhancerRgb(nl) || inproc_linalg::CurrentHasVoxRgbGate())));
@@ -3369,15 +3360,6 @@ extern "C" __declspec(dllexport) ffxReturnCode_t ffxDispatch(ffxContext* context
         trans(cur, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COMMON);
         c->finFrame = f; c->finW = dispW; c->finH = dispH;
     };
-    // [genstyle] generative style residual on the final image (after net + upscaler + tblend, before the status text / divider)
-    auto styleStage = [&]() {
-        if (!gs::GetCfg().enabled && !(c->style && c->style->init)) return;
-        if (!c->style) c->style = new gs::CtxStyle();
-        bind4(32, netDepth, mv, color, out, od.Format);
-        gs::FrameIn fi{ cl, c->dev.Get(), c->rs.Get(), c->heap.Get(), gpuAt(32), out, c->font.Get(), dispW, dispH, rendW, rendH, mvW, mvH,
-                        P.mvScaleX, P.mvScaleY, (P.flags & ~32u) | (mv ? 32u : 0u), st.tonemap, st.exposure, st.farPlane, u->reset != 0, f, st.overlay ? 26.f : 10.f };
-        gs::Record(*c->style, fi);
-    };
     ffxReturnCode_t ret = FFX_API_RETURN_OK;
     ID3D12Resource* upColor = color;          // colour fed to the chained upscaler
     if (pre && c->work && color) {
@@ -3409,7 +3391,6 @@ extern "C" __declspec(dllexport) ffxReturnCode_t ffxDispatch(ffxContext* context
         }
         packApply(out, od.Format, dispW, dispH, true);
         finalBlend(color);   // [tblend2]
-        styleStage();        // [genstyle]
     }
 
     if (pre) {
@@ -3426,7 +3407,6 @@ extern "C" __declspec(dllexport) ffxReturnCode_t ffxDispatch(ffxContext* context
             cl->Dispatch((dispW + 7) / 8, (dispH + 7) / 8, 1);
         }
         finalBlend(upColor);   // [tblend2] before the status text / divider, so they never enter the history
-        styleStage();          // [genstyle] same: before the status text
         if (st.overlay || st.mode == 3 || voxDbg) {   // [hist4] final-output pass: status text and/or split divider; [voxmem] voxel debug view
             bind4(6, netDepth, mv, upColor, out, od.Format);
             bindRoots(6, slot);
@@ -3476,16 +3456,14 @@ static void SaveAll() {
     g_api->SetFloat(g_plugin, "Split", s.split); g_api->SetFloat(g_plugin, "DepthFarPlane", s.farPlane);
     g_api->SetFloat(g_plugin, "MaxLag", s.maxLag); g_api->SetFloat(g_plugin, "DepthTol", s.depthTol); g_api->SetFloat(g_plugin, "DeltaSmooth", s.smooth); g_api->SetFloat(g_plugin, "TemporalBlend", s.tblend);   // [tblend]
     g_api->SetInt(g_plugin, "Backend", s.backend);   // [hlsl]
-    g_api->SetString(g_plugin, "OffscreenMemory", s.offMem == 1 ? "Gauss" : "Voxel"); g_api->SetInt(g_plugin, "GaussBudget", s.gaussBudget); g_api->SetFloat(g_plugin, "GaussCosMin", s.gaussCosMin);   // [gauss]
-    g_api->SetBool(g_plugin, "ReprojFix", s.reprojFix); g_api->SetBool(g_plugin, "ZtDenoise", s.zt); g_api->SetInt(g_plugin, "ZtDenoiseMode", s.ztMode); g_api->SetFloat(g_plugin, "MvCheckRel", s.mvCheckRel); g_api->SetFloat(g_plugin, "MvCheckAbs", s.mvCheckAbs);   // [mvfix]
+    g_api->SetBool(g_plugin, "ZtDenoise", s.zt); g_api->SetInt(g_plugin, "ZtDenoiseMode", s.ztMode); g_api->SetFloat(g_plugin, "MvCheckRel", s.mvCheckRel); g_api->SetFloat(g_plugin, "MvCheckAbs", s.mvCheckAbs);   // [mvfix]
     {   // [voxstab]
         const VoxStabCfg& v = s.vs;
-        g_api->SetBool(g_plugin, "VoxStab", v.on); g_api->SetInt(g_plugin, "VoxStabFailStreak", v.failStreak); g_api->SetInt(g_plugin, "VoxStabMaxGap", v.maxGap);
+        g_api->SetInt(g_plugin, "VoxStabFailStreak", v.failStreak); g_api->SetInt(g_plugin, "VoxStabMaxGap", v.maxGap);
         g_api->SetFloat(g_plugin, "VoxStabRelMax", v.relMax); g_api->SetFloat(g_plugin, "VoxStabAngMax", v.angMax); g_api->SetFloat(g_plugin, "VoxStabTransMax", v.transMax);
         g_api->SetFloat(g_plugin, "VoxStabCutRatio", v.cutRatio); g_api->SetFloat(g_plugin, "VoxStabCutDepth", v.cutDepth); g_api->SetFloat(g_plugin, "VoxStabCutRel", v.cutRel);
         g_api->SetFloat(g_plugin, "VoxStabDynResMax", v.dynResMax); g_api->SetFloat(g_plugin, "VoxStabAspectTol", v.aspectTol); g_api->SetBool(g_plugin, "VoxStabGameResetHard", v.gameResetHard);
     }
-    gs::Save(g_api, g_plugin);   // [genstyle]
     g_api->SaveSettings(g_plugin);
 }
 typedef void (*PFN_OptiStatusFlags)(const char* const* labels, const bool* on, int32_t count, int32_t columns);
@@ -3699,19 +3677,16 @@ static void LoadSettingsFromApi() {
     s.split = g_api->GetFloat(g_plugin, "Split", 0.5f); s.farPlane = g_api->GetFloat(g_plugin, "DepthFarPlane", 1000.0f);
     s.maxLag = g_api->GetFloat(g_plugin, "MaxLag", 3.0f); s.depthTol = g_api->GetFloat(g_plugin, "DepthTol", 0.03f); s.smooth = g_api->GetFloat(g_plugin, "DeltaSmooth", 0.0f); s.tblend = std::clamp(g_api->GetFloat(g_plugin, "TemporalBlend", 0.0f), 0.0f, 0.95f);   // [tblend]
     s.backend = std::clamp(g_api->GetInt(g_plugin, "Backend", 0), 0, 1);   // [hlsl]
-    { char om[32] = {}; g_api->GetString(g_plugin, "OffscreenMemory", om, sizeof om, "Voxel"); s.offMem = (_stricmp(om, "Gauss") == 0) ? 1 : 0;   // [gauss]
-      s.gaussBudget = std::clamp(g_api->GetInt(g_plugin, "GaussBudget", 100000), 1000, 262144); s.gaussCosMin = std::clamp(g_api->GetFloat(g_plugin, "GaussCosMin", 0.5f), 0.05f, 1.0f); }
-    s.zt = g_api->GetBool(g_plugin, "ZtDenoise", false); s.ztMode = std::clamp(g_api->GetInt(g_plugin, "ZtDenoiseMode", 3), 0, 6); if (s.ztMode == 0 || s.ztMode == 2) s.ztMode = 3; s.reprojFix = g_api->GetBool(g_plugin, "ReprojFix", true); s.mvCheckRel = g_api->GetFloat(g_plugin, "MvCheckRel", 0.5f); s.mvCheckAbs = g_api->GetFloat(g_plugin, "MvCheckAbs", 1.0f);   // [mvfix]
+    s.zt = g_api->GetBool(g_plugin, "ZtDenoise", false); s.ztMode = std::clamp(g_api->GetInt(g_plugin, "ZtDenoiseMode", 3), 0, 6); if (s.ztMode == 0 || s.ztMode == 2) s.ztMode = 3; s.mvCheckRel = g_api->GetFloat(g_plugin, "MvCheckRel", 0.5f); s.mvCheckAbs = g_api->GetFloat(g_plugin, "MvCheckAbs", 1.0f);   // [mvfix]
     {   // [voxstab] missing keys -> VoxStabCfg defaults
         const VoxStabCfg d; VoxStabCfg& v = s.vs;
-        v.on = g_api->GetBool(g_plugin, "VoxStab", d.on); v.failStreak = g_api->GetInt(g_plugin, "VoxStabFailStreak", d.failStreak); v.maxGap = g_api->GetInt(g_plugin, "VoxStabMaxGap", d.maxGap);
+        v.on = true; v.failStreak = g_api->GetInt(g_plugin, "VoxStabFailStreak", d.failStreak); v.maxGap = g_api->GetInt(g_plugin, "VoxStabMaxGap", d.maxGap);
         v.relMax = g_api->GetFloat(g_plugin, "VoxStabRelMax", d.relMax); v.angMax = g_api->GetFloat(g_plugin, "VoxStabAngMax", d.angMax); v.transMax = g_api->GetFloat(g_plugin, "VoxStabTransMax", d.transMax);
         v.cutRatio = g_api->GetFloat(g_plugin, "VoxStabCutRatio", d.cutRatio); v.cutDepth = g_api->GetFloat(g_plugin, "VoxStabCutDepth", d.cutDepth); v.cutRel = g_api->GetFloat(g_plugin, "VoxStabCutRel", d.cutRel);
         v.dynResMax = g_api->GetFloat(g_plugin, "VoxStabDynResMax", d.dynResMax); v.aspectTol = g_api->GetFloat(g_plugin, "VoxStabAspectTol", d.aspectTol); v.gameResetHard = g_api->GetBool(g_plugin, "VoxStabGameResetHard", d.gameResetHard);
     }
     g_api->GetString(g_plugin, "PrivateModelDir", b, sizeof b, ""); g_privDir = fs::path(std::string(b)).wstring();
     ScanModels();
-    gs::Load(g_api, g_plugin);   // [genstyle]
     char nn[128] = {}; g_api->GetString(g_plugin, "Network", nn, sizeof nn, "");
     for (size_t i = 0; i < g_netNames.size(); i++) if (g_netNames[i] == nn) s.net = (int)i;
     std::lock_guard<std::mutex> l(g_setMx); g_set = s;
@@ -3741,22 +3716,20 @@ static void LoadSettingsFromEnv() {
     s.tonemap = atoi(env("OPENNR_TONEMAP", "2").c_str()); s.maxLag = (float)atof(env("OPENNR_MAXLAG", "3").c_str()); s.depthTol = (float)atof(env("OPENNR_DEPTHTOL", "0.03").c_str()); s.smooth = (float)atof(env("OPENNR_SMOOTH", "0").c_str()); s.overlay = atoi(env("OPENNR_OVERLAY", "0").c_str()) != 0; s.strength = (float)atof(env("OPENNR_STRENGTH", "1").c_str());
     s.useMV = atoi(env("OPENNR_MV", "1").c_str()) != 0; s.zt = atoi(env("OPENNR_ZT", "0").c_str()) != 0; s.ztMode = std::clamp(atoi(env("OPENNR_ZTMODE", "3").c_str()), 0, 6); if (s.ztMode == 0 || s.ztMode == 2) s.ztMode = 3;
     s.tblend = std::clamp((float)atof(env("OPENNR_TBLEND", "0").c_str()), 0.0f, 0.95f);   // [tblend]
-    s.reprojFix = atoi(env("OPENNR_REPROJFIX", "1").c_str()) != 0; s.mvCheckRel = (float)atof(env("OPENNR_MVCHECKREL", "0.5").c_str()); s.mvCheckAbs = (float)atof(env("OPENNR_MVCHECKABS", "1").c_str());   // [mvfix]
+    s.mvCheckRel = (float)atof(env("OPENNR_MVCHECKREL", "0.5").c_str()); s.mvCheckAbs = (float)atof(env("OPENNR_MVCHECKABS", "1").c_str());   // [mvfix]
     s.voxProbe = atoi(env("OPENNR_VOX", "1").c_str()) != 0;
     s.voxMem = atoi(env("OPENNR_VOXMEM", "0").c_str()) != 0;
-    s.offMem = _stricmp(env("OPENNR_OFFMEM", "Voxel").c_str(), "Gauss") == 0 ? 1 : 0; s.gaussBudget = atoi(env("OPENNR_GAUSSBUDGET", "100000").c_str()); s.gaussCosMin = (float)atof(env("OPENNR_GAUSSCOSMIN", "0.5").c_str());   // [gauss]
     s.voxHdr = std::clamp(atoi(env("OPENNR_VOXHDR", "-1").c_str()), -1, 1);   // [hdrvox]
     {   // [voxstab] OPENNR_VOXSTAB* (empty -> default)
         VoxStabCfg& v = s.vs;
         auto ef = [&](const char* k, float& o) { std::string x = env(k, ""); if (!x.empty()) o = (float)atof(x.c_str()); };
         auto ei = [&](const char* k, int& o) { std::string x = env(k, ""); if (!x.empty()) o = atoi(x.c_str()); };
         auto eb = [&](const char* k, bool& o) { std::string x = env(k, ""); if (!x.empty()) o = atoi(x.c_str()) != 0; };
-        eb("OPENNR_VOXSTAB", v.on); ei("OPENNR_VOXSTAB_FAILSTREAK", v.failStreak); ei("OPENNR_VOXSTAB_MAXGAP", v.maxGap);
+        v.on = true; ei("OPENNR_VOXSTAB_FAILSTREAK", v.failStreak); ei("OPENNR_VOXSTAB_MAXGAP", v.maxGap);
         ef("OPENNR_VOXSTAB_RELMAX", v.relMax); ef("OPENNR_VOXSTAB_ANGMAX", v.angMax); ef("OPENNR_VOXSTAB_TRANSMAX", v.transMax);
         ef("OPENNR_VOXSTAB_CUTRATIO", v.cutRatio); ef("OPENNR_VOXSTAB_CUTDEPTH", v.cutDepth); ef("OPENNR_VOXSTAB_CUTREL", v.cutRel);
         ef("OPENNR_VOXSTAB_DYNRESMAX", v.dynResMax); ef("OPENNR_VOXSTAB_ASPECTTOL", v.aspectTol); eb("OPENNR_VOXSTAB_GAMERESETHARD", v.gameResetHard);
     }
-    gs::LoadEnv();   // [genstyle] OPENNR_STYLE*
     std::lock_guard<std::mutex> l(g_setMx); g_set = s;
 }
 extern "C" __declspec(dllexport) int OpenNR_GetStatsN(int idx, float* netMs, uint32_t* processed, int* lag, uint32_t* published, uint32_t* resets, uint32_t* frame) {

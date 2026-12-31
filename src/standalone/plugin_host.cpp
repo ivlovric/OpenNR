@@ -488,7 +488,6 @@ void PluginHost::LoadIni() {
                 else if (_stricmp(k.c_str(), "CopyDepthBeforeClear") == 0) m_cfg.copyDepthBeforeClear = (v == "1" || _stricmp(v.c_str(), "true") == 0);
                 else if (_stricmp(k.c_str(), "ManualDepthIndex") == 0) m_cfg.manualDepthIndex = atoi(v.c_str());
                 else if (_stricmp(k.c_str(), "AgilitySdkDir") == 0) m_cfg.agilitySdkDir = v;
-                else if (_stricmp(k.c_str(), "OpenNRDllPath") == 0) m_cfg.openNrDllPath = v;
             } else if (_stricmp(sec.c_str(), "Plugin.OpenNR") == 0) {
                 m_pluginSettings.emplace_back(k, v);
             }

@@ -42,7 +42,7 @@ add_custom_command(OUTPUT ${SHH}
   DEPENDS ${SH} ${CMAKE_CURRENT_SOURCE_DIR}/src/font_table.hlsl)
 set(VSH ${CMAKE_CURRENT_SOURCE_DIR}/src/vox_probe.hlsl)
 set(VSHH ${CMAKE_CURRENT_BINARY_DIR}/vox_shaders.h)
-set(VOX_ENTRIES Clear Zero Hist1 Select1 Hist2 Select2 Write Resolve Occupancy Trace Temporal0 Filter PostFilter PoseAcc PoseSolve DbgClear DbgView DbgSplat DbgFrustum GClear GInsert GResolve GBudget GGridClear GGridInsert GTrace)
+set(VOX_ENTRIES Clear Zero Hist1 Select1 Hist2 Select2 Write Resolve Occupancy Trace Temporal0 Filter PostFilter PoseAcc PoseSolve DbgClear DbgView DbgSplat DbgFrustum)
 set(VOX_CMDS "")
 string(REPLACE ";" "," VOX_ENTRIES_CSV "${VOX_ENTRIES}")
 foreach(e ${VOX_ENTRIES})
@@ -62,15 +62,6 @@ add_custom_command(OUTPUT ${CSHH}
   COMMAND ${DXC} -nologo -T cs_6_0 -O3 -E CSCapGb -Vn g_CSCapGb -Fh ${CMAKE_CURRENT_BINARY_DIR}/cap_gb.h ${CMAKE_CURRENT_SOURCE_DIR}/src/capture_gb.hlsl
   COMMAND ${CMAKE_COMMAND} -DOUT=${CSHH} -DDIR=${CMAKE_CURRENT_BINARY_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/cat_cap_shaders.cmake
   DEPENDS ${CSH} ${CMAKE_CURRENT_SOURCE_DIR}/src/capture_gb.hlsl)
-# [genstyle] generative style mode shaders
-set(GSH ${CMAKE_CURRENT_SOURCE_DIR}/src/gen_style.hlsl)
-set(GSHH ${CMAKE_CURRENT_BINARY_DIR}/gen_style_shaders.h)
-add_custom_command(OUTPUT ${GSHH}
-  COMMAND ${DXC} -nologo -T cs_6_0 -O3 -E CSStyleDown -Vn g_CSStyleDown -Fh ${CMAKE_CURRENT_BINARY_DIR}/gs_down.h ${GSH}
-  COMMAND ${DXC} -nologo -T cs_6_0 -O3 -E CSStyleWarp -Vn g_CSStyleWarp -Fh ${CMAKE_CURRENT_BINARY_DIR}/gs_warp.h ${GSH}
-  COMMAND ${DXC} -nologo -T cs_6_0 -O3 -E CSStyleApply -Vn g_CSStyleApply -Fh ${CMAKE_CURRENT_BINARY_DIR}/gs_apply.h ${GSH}
-  COMMAND ${CMAKE_COMMAND} -DOUT=${GSHH} -DDIR=${CMAKE_CURRENT_BINARY_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/cat_style_shaders.cmake
-  DEPENDS ${GSH} ${CMAKE_CURRENT_SOURCE_DIR}/src/font_table.hlsl)
 # [standalone] depth-guided pyramidal Optical Flow MV shaders (cs_6_2)
 set(OFSH ${CMAKE_CURRENT_SOURCE_DIR}/src/standalone/optical_flow_mv.hlsl)
 set(OF_HDRS
@@ -104,7 +95,7 @@ add_custom_command(OUTPUT ${VRG_HDRS}
   COMMAND ${DXC} -nologo -T cs_6_2 -enable-16bit-types -O3 -E CSVrgHpV -Vn g_CSVrgHpV -Fh ${CMAKE_CURRENT_BINARY_DIR}/vrg_hpv.h ${VRGSH}
   DEPENDS ${VRGSH})
 set(STANDALONE_SRCS src/standalone/plugin_host.cpp src/standalone/depth_tracker.cpp src/standalone/optical_flow_mv.cpp ${OF_HDRS} src/standalone/dx12_standalone.cpp src/standalone/dx11_bridge.cpp src/standalone/proxy_entry.cpp src/standalone/proxy_stubs.asm src/standalone/opennr_unified.def ${IMGUI_DIR}/imgui.cpp ${IMGUI_DIR}/imgui_draw.cpp ${IMGUI_DIR}/imgui_tables.cpp ${IMGUI_DIR}/imgui_widgets.cpp ${IMGUI_DIR}/imgui_impl_win32.cpp ${IMGUI_DIR}/imgui_impl_dx11.cpp ${IMGUI_DIR}/imgui_impl_dx12.cpp)
-add_library(OpenNR SHARED ${STANDALONE_SRCS} src/gen_style_impl.h src/gen_style_proto.h ${GSHH} src/opennr_provider.cpp src/linalg_inproc.h src/diffuser_engine.h src/onrp_runtime.h src/capture_impl.h src/sl_pose.h src/exr_write.cpp src/miniz.c src/vox_probe_host.h src/vox_stab.h ${SHH} ${VSHH} ${CSHH} ${VRG_HDRS})
+add_library(OpenNR SHARED ${STANDALONE_SRCS} src/opennr_provider.cpp src/linalg_inproc.h src/diffuser_engine.h src/onrp_runtime.h src/capture_impl.h src/sl_pose.h src/exr_write.cpp src/miniz.c src/vox_probe_host.h src/vox_stab.h ${SHH} ${VSHH} ${CSHH} ${VRG_HDRS})
 target_include_directories(OpenNR BEFORE PRIVATE ${AGILITY_INC})
 target_include_directories(OpenNR PRIVATE ${CMAKE_CURRENT_BINARY_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR}/src/standalone ${FFX_INC} ${ORT_INC} ${DML_INC} ${OPTI_SDK} ${SL_INC} ${IMGUI_DIR} ${DETOURS_INC})
 target_compile_definitions(OpenNR PRIVATE UNICODE _UNICODE _CRT_SECURE_NO_WARNINGS)

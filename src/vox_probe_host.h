@@ -21,10 +21,7 @@ struct VoxProbe {
     };
     static_assert(sizeof(Consts) == 32 * 4, "Consts");   // 32 root constants + 16 root descriptors = 64 DWORDs (the limit)
     enum { P_CLEAR, P_ZERO, P_HIST1, P_SEL1, P_HIST2, P_SEL2, P_WRITE, P_RESOLVE, P_OCC, P_TRACE, P_TEMP0, P_FILTER, P_POSEACC, P_POSESOLVE, P_DBGCLEAR, P_DBGVIEW, P_DBGSPLAT, P_DBGFRUST,
-           P_GCLEAR, P_GINSERT, P_GRESOLVE, P_GBUDGET, P_GGRIDCLEAR, P_GGRIDINSERT, P_GTRACE, P_POSTFILTER, P_COUNT };   // [gauss]
-    // [gauss] Gaussian offscreen memory (vox_probe.hlsl [gauss] block): table capacity, list-node pool, counter block
-    static constexpr uint32_t kGCap = 262144, kGNodeCap = 1048576, kGCnt = kGCap + 2 * kGNodeCap, kGCntU = 128 + kGCap * 8;   // + per-slot 32 B trace records
-    enum { GC_LIVE = 0, GC_NODES = 1, GC_THR = 2, GC_OVF = 3, GC_LIVELAST = 4, GC_NEW = 5 };
+           P_POSTFILTER, P_COUNT };
     static constexpr uint32_t kPoseFloats = 40, kPartFloats = 23;   // [voxstab] 40: + velocity, streak, reasons, counters; 23: + cut statistics
     // [voxmem] per-frame options: persistent memory with estimated pose, debug view (0 none, 1 memory, 2 3rd person)
     struct Opts { bool mem = false, cut = false; float thGame = 0; D3D12_GPU_VIRTUAL_ADDRESS ring = 0; uint32_t curSlot = 0, prevSlot = 0; int dbg = 0;
@@ -34,20 +31,17 @@ struct VoxProbe {
         // [hdrvox] HDR voxel write: invert the net-domain tonemap (0 ACES fit, 1 Reinhard, 2 none) instead of clip^2.2; E -> log(1+E)
         bool hdr = false; uint32_t tonemap = 1;
         bool hdrRaw = false;   // [hdrvox2] the rgb binding is exposure-normalised linear HDR (not net sRGB)
-        // [gauss] OffscreenMemory=Gauss: budget (live disks; slots seen this frame are never dropped), stretch limit (cos min 0.5 = 2x)
-        bool gauss = false; uint32_t gBudget = 100000; float gCosMin = 0.5f;
-        // [gauss] optional GPU timestamps (bench): tsBase+0 start, +1 before trace (update done), +2 end
+        // optional GPU timestamps (bench): tsBase+0 start, +1 before trace (update done), +2 end
         ID3D12QueryHeap* ts = nullptr; uint32_t tsBase = 0; };
 
     Microsoft::WRL::ComPtr<ID3D12RootSignature> rs;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> pso[P_COUNT];
     Microsoft::WRL::ComPtr<ID3D12Resource> pos4, nrm4, accum, vox, vkey, brick, probe, fa, fb, hist, pose, parts, dbg;
-    Microsoft::WRL::ComPtr<ID3D12Resource> gacc, gpar, gmisc;   // [gauss] created on first Gauss frame (43 MB)
-    Microsoft::WRL::ComPtr<ID3D12Device> dev; int lastMode = -1;
+    Microsoft::WRL::ComPtr<ID3D12Device> dev;
     uint32_t maxW = 0, maxH = 0;
     const char* err = nullptr;
 
-    static uint32_t OutFloats(uint32_t W, uint32_t H) { return (W / 8) * (H / 8) * 9; }   // [R26] buffer [1,9,H/8,W/8]; a 7-ch model reads the first 7 NCHW planes
+    static uint32_t OutFloats(uint32_t W, uint32_t H) { return (W / 8) * (H / 8) * 9; }   // buffer [1,9,H/8,W/8]; a 7-ch model reads the first 7 NCHW planes
     static uint32_t OutFloatsC(uint32_t W, uint32_t H, int c) { return (W / 8) * (H / 8) * (uint32_t)c; }
 
     bool Init(ID3D12Device* d, uint32_t mW, uint32_t mH) {
@@ -66,8 +60,7 @@ struct VoxProbe {
             { g_VP_Occupancy, sizeof g_VP_Occupancy }, { g_VP_Trace, sizeof g_VP_Trace }, { g_VP_Temporal0, sizeof g_VP_Temporal0 }, { g_VP_Filter, sizeof g_VP_Filter },
             { g_VP_PoseAcc, sizeof g_VP_PoseAcc }, { g_VP_PoseSolve, sizeof g_VP_PoseSolve }, { g_VP_DbgClear, sizeof g_VP_DbgClear },
             { g_VP_DbgView, sizeof g_VP_DbgView }, { g_VP_DbgSplat, sizeof g_VP_DbgSplat }, { g_VP_DbgFrustum, sizeof g_VP_DbgFrustum },
-            { g_VP_GClear, sizeof g_VP_GClear }, { g_VP_GInsert, sizeof g_VP_GInsert }, { g_VP_GResolve, sizeof g_VP_GResolve },
-            { g_VP_GBudget, sizeof g_VP_GBudget }, { g_VP_GGridClear, sizeof g_VP_GGridClear }, { g_VP_GGridInsert, sizeof g_VP_GGridInsert }, { g_VP_GTrace, sizeof g_VP_GTrace }, { g_VP_PostFilter, sizeof g_VP_PostFilter } };
+            { g_VP_PostFilter, sizeof g_VP_PostFilter } };
         for (int i = 0; i < P_COUNT; i++) {
             D3D12_COMPUTE_PIPELINE_STATE_DESC pd{}; pd.pRootSignature = rs.Get(); pd.CS = { bc[i].b, bc[i].n };
             if (FAILED(d->CreateComputePipelineState(&pd, IID_PPV_ARGS(&pso[i])))) { err = "vox PSO"; return false; }
@@ -96,15 +89,7 @@ struct VoxProbe {
         if (ok) o->SetName(nm);
         return ok;
     }
-    // [gauss] lazily allocated (zero-initialised committed buffers): table params/accum 2 x 16 MiB, keys + list nodes + counters 9 MiB
-    bool EnsureGauss() {
-        if (gmisc) return true;
-        if (!dev || !MkBuf(dev.Get(), (uint64_t)kGCap * 64, gacc, L"OpenNR gauss accum") || !MkBuf(dev.Get(), (uint64_t)kGCap * 64, gpar, L"OpenNR gauss params") ||
-            !MkBuf(dev.Get(), ((uint64_t)kGCnt + kGCntU) * 4, gmisc, L"OpenNR gauss keys/nodes/counters")) { gacc.Reset(); gpar.Reset(); gmisc.Reset(); err = "gauss buffers"; return false; }
-        return true;
-    }
-    static uint64_t GaussBytes() { return (uint64_t)kGCap * 128 + ((uint64_t)kGCnt + kGCntU) * 4; }
-    static uint64_t VoxelBytes() { return (uint64_t)kNC * kN3 * 36 + (uint64_t)kNC * kNB3 * 16; }   // accum + L + key + bricks (shared with gauss: key=heads, bricks)
+    static uint64_t VoxelBytes() { return (uint64_t)kNC * kN3 * 36 + (uint64_t)kNC * kNB3 * 16; }   // accum + L + key + bricks
     static void Uav(ID3D12GraphicsCommandList* cl) { D3D12_RESOURCE_BARRIER b{}; b.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV; b.UAV.pResource = nullptr; cl->ResourceBarrier(1, &b); }
     Consts Make(uint32_t W, uint32_t H) const {
         Consts k{};   /* Flags 0: no memory, Fresh() always */ k.W = W; k.H = H; k.W4 = W / 4; k.H4 = H / 4; k.W8 = W / 8; k.H8 = H / 8; k.FrameIdx = 0; k.RRays = kRays;
@@ -146,19 +131,8 @@ struct VoxProbe {
             k.Misc = std::clamp(o.failStreak, 1u, 15u) | (std::min(o.gapExtra, 15u) << 4) | (q8(o.cutRatio, 255.f) << 8) | (q8(o.cutDepth, 100.f) << 16) | (q8(o.cutRel, 100.f) << 24);
         }
         float th = o.thGame > 0.01f && o.thGame < 10.f ? o.thGame : k.Th; std::memcpy(&k.ThGameBits, &th, 4);
-        const bool gs = o.gauss && EnsureGauss();   // [gauss] falls back to the voxel path if the buffers cannot be made
-        const int mode = gs ? 1 : 0;
-        if (lastMode >= 0 && mode != lastMode) k.Flags |= 2u;   // [gauss] switching the memory type = reset
-        lastMode = mode;
-        if (gs) {
-            k.Flags |= 512u;
-            uint32_t cq = (uint32_t)std::clamp((long)std::lround((double)o.gCosMin * 1023.0), 1L, 1023L);
-            k.ZeroCount = std::min(o.gBudget, 0x3fffffu) | (cq << 22);
-        }
         const D3D12_GPU_VIRTUAL_ADDRESS A = fa->GetGPUVirtualAddress(), B = fb->GetGPUVirtualAddress();
         BindAll(cl, rgb, dep, A, B, o.ring);
-        if (gs) { cl->SetComputeRootUnorderedAccessView(1 + 4, gacc->GetGPUVirtualAddress()); cl->SetComputeRootUnorderedAccessView(1 + 5, gpar->GetGPUVirtualAddress());
-                  cl->SetComputeRootUnorderedAccessView(1 + 14, gmisc->GetGPUVirtualAddress()); }
         auto tsq = [&](uint32_t i) { if (o.ts) cl->EndQuery(o.ts, D3D12_QUERY_TYPE_TIMESTAMP, o.tsBase + i); };
         tsq(0);
         auto run = [&](int p, uint32_t gx, uint32_t gy) { cl->SetComputeRoot32BitConstants(0, 32, &k, 0); cl->SetPipelineState(pso[p].Get()); cl->Dispatch(gx, gy, 1); Uav(cl); };
@@ -168,21 +142,11 @@ struct VoxProbe {
         run(P_SEL1, 1, 1);
         run(P_HIST2, (W + 7) / 8, (H + 7) / 8);
         run(P_SEL2, 1, 1);
-        if (gs) run(P_GCLEAR, (kGCap + 63) / 64, 1);
         run(P_WRITE, (k.W4 + 7) / 8, (k.H4 + 7) / 8);
-        if (gs) {
-            run(P_GINSERT, (k.W4 + 7) / 8, (k.H4 + 7) / 8);
-            run(P_GRESOLVE, (kGCap + 63) / 64, 1);
-            run(P_GBUDGET, 1, 1);
-            run(P_GGRIDCLEAR, (kNC * kN3 + 63) / 64, 1);
-            run(P_GGRIDINSERT, (kGCap + 63) / 64, 1);
-        } else {
-            run(P_RESOLVE, (kNC * kN3 + 63) / 64, 1);
-            run(P_OCC, (kNC * kNB3 + 63) / 64, 1);
-        }
+        run(P_RESOLVE, (kNC * kN3 + 63) / 64, 1);
+        run(P_OCC, (kNC * kNB3 + 63) / 64, 1);
         tsq(1);
-        if (gs) run(P_GTRACE, (k.W8 * k.H8 + 7) / 8, 1);   // [gauss] one thread per ray
-        else run(P_TRACE, (k.W8 + 7) / 8, (k.H8 + 7) / 8);
+        run(P_TRACE, (k.W8 + 7) / 8, (k.H8 + 7) / 8);
         run(P_TEMP0, (k.W8 + 7) / 8, (k.H8 + 7) / 8);
         k.FiltStep = 1; k.FiltLast = 0; run(P_FILTER, (k.W8 + 7) / 8, (k.H8 + 7) / 8);          // A -> B (NHWC)
         cl->SetComputeRootUnorderedAccessView(1 + 9, B); cl->SetComputeRootUnorderedAccessView(1 + 10, A);
@@ -190,7 +154,7 @@ struct VoxProbe {
         cl->SetComputeRootUnorderedAccessView(1 + 9, A); cl->SetComputeRootUnorderedAccessView(1 + 10, out);
         run(P_POSTFILTER, (k.W8 + 7) / 8, (k.H8 + 7) / 8);                                      // A -> out (3x3 depth-aware probe filter, NCHW, fp16-rounded)
         tsq(2);
-        if (o.dbg && !gs) {   // [gauss] debug views read the voxel buffers: voxel mode only   // [voxmem] debug image (net res) for the plugin's final-output pass
+        if (o.dbg) {   // [voxmem] debug image (net res) for the plugin's final-output pass
             run(P_DBGCLEAR, (W * H + 63) / 64, 1);
             if (o.dbg == 1) run(P_DBGVIEW, (W + 7) / 8, (H + 7) / 8);
             else { run(P_DBGSPLAT, (kNC * kN3 + 63) / 64, 1); run(P_DBGFRUST, 1, 1); }

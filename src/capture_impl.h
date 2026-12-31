@@ -616,7 +616,7 @@ static void WriteBurstJson(const Session& s, const Meta& m) {
     if (FILE* f = fopen((fs::path(s.dir) / "hdr.json").string().c_str(), "wb")) {
         fprintf(f, "{\n  \"hdr_capture\": 1,\n  \"source\": \"OpenNR plugin capture: the game colour the upscaler receives (render res, jittered, pre-tonemap, pre-UI, before the OpenNR net)\",\n"
                    "  \"channels\": [\"hdr.R\",\"hdr.G\",\"hdr.B\"],\n  \"filter\": \"area mean render res -> capture res\",\n"
-                   "  \"units\": \"game linear scene colour incl. game pre-exposure (burst.csv hdr_pre_exposure); hdr_ev_valid=0 always (capture runs before/without the net) -> recompute offline (vox9_hdr.auto_ev)\",\n"
+                   "  \"units\": \"game linear scene colour incl. game pre-exposure (burst.csv hdr_pre_exposure); hdr_ev_valid=0 always (capture runs before/without the net) -> recompute offline\",\n"
                    "  \"hdr_ok\": \"1 = every saved frame (same dispatch as depth and MV)\"\n}\n");
         fclose(f);
     }

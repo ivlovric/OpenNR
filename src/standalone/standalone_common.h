@@ -56,7 +56,6 @@ struct StandaloneConfig {
     bool copyDepthBeforeClear = true;
     int manualDepthIndex = -1; // -1 = Auto
     std::string agilitySdkDir; // optional override
-    std::string openNrDllPath; // optional override
 };
 
 void Log(const char* fmt, ...);

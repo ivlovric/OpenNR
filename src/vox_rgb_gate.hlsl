@@ -1,4 +1,4 @@
-// [vox_rgb_gate] Half-res FP16+SLM Pure HLSL cs_6_2 (-enable-16bit-types) post-pass for the OpenNR Enhancer + direct vox9 RGB bounce.
+// [vox_rgb_gate] Half-res FP16+SLM Pure HLSL cs_6_2 (-enable-16bit-types) post-pass for the OpenNR Enhancer + direct voxel RGB bounce.
 // Runs Conv1 (11->16) and Conv2+Head (16->16->1) at half resolution (W/2 x H/2) for ~4x speedup,
 // then bilinearly upsamples scalar gate g to full resolution with highlight rolloff (1 - y_base) and VoxRgbStrength.
 

@@ -1,4 +1,4 @@
-// OpenNR voxel probe (9 ch since R26: vox9.py ch7 mean hit dist, ch8 facing; 7-ch models read the first 7 planes; 1/8 res) computed in the plugin from the packed net inputs.
+// OpenNR voxel probe (9 ch: ch7 mean hit dist, ch8 facing; 7-ch models read the first 7 planes; 1/8 res) computed in the plugin from the packed net inputs.
 // Port of voxel_rt/shaders/vrt_*.hlsl (bit-level spec: abl_code/voxel_ref_snap.py) in the exact
 // configuration the training features were made with (abl_code/voxfeat_pairs.py):
 //   one frame, fresh state every frame (no voxel memory, no temporal history), identity pose, fovy 60 deg,
@@ -27,7 +27,6 @@
 #define EDGE_MAXLEN_ 3.0
 #define EDGE_MAXSTEPS_ 32
 #define PI_     3.14159265358979
-#define GAUSS_FLAG_ 512u   // [gauss] OffscreenMemory=Gauss (see the [gauss] block)
 // [hdrvox] Flags 64: HDR voxel write (inverse of the plugin's net-domain tonemap, linear, exposure-normalised, capped at LMAXH_)
 //          Flags bits 7..8: tonemap of the net domain (0 ACES fit, 1 Reinhard, 2 none). Probe E (ch0..2) -> log(1+E) at the output.
 #define LMAXH_  8.0
@@ -64,7 +63,7 @@ RWByteAddressBuffer Accum   : register(u4);   // NC*N3 uint4
 RWByteAddressBuffer Vox     : register(u5);   // NC*N3 float4 (L.rgb, w)
 RWByteAddressBuffer VKey    : register(u6);   // NC*N3 uint
 RWByteAddressBuffer Brick   : register(u7);   // NC*NB3 uint4 (occ, known, key, 0)
-RWByteAddressBuffer Probe   : register(u8);   // W8*H8 * 3 float4 ([R26] +hitdist,facing)
+RWByteAddressBuffer Probe   : register(u8);   // W8*H8 * 3 float4 (+hitdist,facing)
 RWByteAddressBuffer FSrc    : register(u9);   // W8*H8*9 f32 NHWC (temporal output / filter input)
 RWByteAddressBuffer FDst    : register(u10);  // W8*H8*9 f32 NHWC, or NCHW [9,H8,W8] when FiltLast (the net's vox input)
 RWByteAddressBuffer Hist    : register(u11);  // HTOT_ uint
@@ -343,7 +342,6 @@ void CSWrite(uint3 id : SV_DispatchThreadID)
     uint o = id.y * W4 + id.x;
     St4(Pos4, o, float4(P, valid ? z : 0.0));
     St4(Nrm4, o, float4(n, 0));
-    if (Flags & GAUSS_FLAG_) return;   // [gauss] the Gaussian path consumes Pos4/Nrm4 in CSGInsert
     if (!valid || Coasting()) return;
     float3 col = BlockColor(x, y, z);
     uint3 q = Quant(col);
@@ -463,7 +461,7 @@ float ExitT(float3 O, float3 d, float3 inv, float3 cmin, float size)
     tv = float3(d.x != 0 ? tv.x : INF_, d.y != 0 ? tv.y : INF_, d.z != 0 ? tv.z : INF_);
     return min(tv.x, min(tv.y, tv.z));
 }
-// [R26 vox9] ch8 helper: normal of the hit voxel from the occupancy of its 6 neighbours (same cascade), facing = max(0, dot(n, -d))
+// ch8 helper: normal of the hit voxel from the occupancy of its 6 neighbours (same cascade), facing = max(0, dot(n, -d))
 bool OccAt(int c, int3 v) { return InBox(c, v) && LdVox(SlotIndex(c, v)).w > 0; }
 float VoxFacing(int c, int3 v, float3 d)
 {
@@ -515,324 +513,6 @@ bool Trace(float3 O, float3 d, out float3 L, out float th, out float fac)
     }
     return false;
 }
-// ======================================================================================================
-// [gauss] Gaussian offscreen memory (OffscreenMemory=Gauss). Replaces the dense 3x64^3 voxel cascades by a
-// budgeted set of oriented surface disks ("2D Gaussians") kept in a bucketed hash table; produces the SAME
-// 9 probe channels through the shared CSTrace / CSTemporal0 / CSFilter passes. Pose, median, reset rules
-// (Fresh(), Coasting(), vox_stab.h) are shared with the voxel path.
-//   key   : 1 occupied | lvl 3b (cell 0.025*2^lvl) | normal bucket 3b (dominant +-axis) | cell xyz 8b each (toroidal)
-//   table : GNBKT_ buckets x GSLOTS_ slots, insert = read-scan for the key, then in-order CAS into empty slots
-//   accum : per slot 16 uints (pos offset in cell 1/1024, n*1024, rgb*4096, su,sv in cell/256, count, anchor cell xyz)
-//   params: per slot 4 float4 (pos,w) (n,su) (u,sv) (rgb,lastSeen); disk = ellipse 1.5 sigma, su along u (view-tangent)
-//   grid  : per frame linked lists over the voxel cascade cells (heads in VKey, bricks in Brick.x, nodes in GMisc)
-//   budget: w-histogram of survivors -> threshold; slots not observed this frame with w < threshold are dropped
-// Buffers in Gauss mode: u4 GAcc (=Accum slot), u5 GPar (=Vox slot), u6 heads (VKey), u7 bricks, u14 GMisc (=Dbg slot)
-// ======================================================================================================
-#define GNBKT_   32768u
-#define GSLOTS_  8u
-#define GCAP_    262144u
-#define GNODECAP_ 1048576u
-#define GCNT_    (GCAP_ + 2u * GNODECAP_)      // counters (uint index into GMisc)
-#define GC_LIVE_ 0u
-#define GC_NODES_ 1u
-#define GC_THR_  2u
-#define GC_OVF_  3u
-#define GC_LIVELAST_ 4u
-#define GC_NEW_  5u
-#define GC_HIST_ 16u                           // 64 bins of floor(w)
-#define GREC_    (GCNT_ + 128u)                // per-slot 32 B trace record (pos, oct n, oct u, su, sv), written by CSGGridInsert
-#define GLVL0_   0.025
-#define GREFH4_  90u
-#define GNLVL_   6
-#define GRANGE_  12.8
-#define GSIG_    0.8
-#define GDISK_   1.5
-#ifndef GLISTMAX_
-#define GLISTMAX_ 128
-#endif
-#ifndef GMAXSTEPS_
-#define GMAXSTEPS_ 160
-#endif
-#define GAXMAX_  8
-#define GEMPTY_  0xffffffffu
-#define GAcc  Accum
-#define GPar  Vox
-#define GHead VKey
-#define GMisc Dbg
-uint  GBudget() { return ZeroCount & 0x3fffffu; }
-float GCosMin() { return max((float)(ZeroCount >> 22) / 1023.0, 0.05); }
-float GCs(uint lvl) { return GLVL0_ * (float)(1u << lvl); }
-uint  GHash(uint key) { return Pcg(key) & (GNBKT_ - 1u); }
-uint  NBucket(float3 n)
-{
-    float3 a = abs(n);
-    if (a.x >= a.y && a.x >= a.z) return n.x >= 0 ? 0u : 1u;
-    if (a.y >= a.z) return n.y >= 0 ? 2u : 3u;
-    return n.z >= 0 ? 4u : 5u;
-}
-uint   OctEnc(float3 n)
-{
-    n /= (abs(n.x) + abs(n.y) + abs(n.z));
-    float2 e = n.z >= 0 ? n.xy : (1.0 - abs(n.yx)) * float2(n.x >= 0 ? 1.0 : -1.0, n.y >= 0 ? 1.0 : -1.0);
-    uint2 q = (uint2)round(saturate(e * 0.5 + 0.5) * 65535.0);
-    return q.x | (q.y << 16);
-}
-float3 OctDec(uint p)
-{
-    float2 e = float2((float)(p & 0xffffu), (float)(p >> 16)) / 65535.0 * 2.0 - 1.0;
-    float3 n = float3(e, 1.0 - abs(e.x) - abs(e.y));
-    float t = saturate(-n.z);
-    n.x += n.x >= 0 ? -t : t; n.y += n.y >= 0 ? -t : t;
-    return normalize(n);
-}
-float3 TangentU(float3 n, float3 v)
-{
-    float3 t = v - n * dot(v, n);
-    float l = length(t);
-    if (l > 1e-4) return t / l;
-    float3 a = abs(n.x) < 0.9 ? float3(1, 0, 0) : float3(0, 1, 0);
-    return normalize(cross(n, a));
-}
-// ---- clear (fresh state)
-[numthreads(64, 1, 1)]
-void CSGClear(uint3 id : SV_DispatchThreadID)
-{
-    if (!Fresh()) return;
-    uint i = id.x;
-    if (i < GCAP_)
-    {
-        GMisc.Store(i * 4, 0u);
-        [unroll] for (uint k = 0; k < 4; k++) { GAcc.Store4(i * 64 + k * 16, uint4(0, 0, 0, 0)); GPar.Store4(i * 64 + k * 16, uint4(0, 0, 0, 0)); }
-    }
-    if (i < 128) GMisc.Store((GCNT_ + i) * 4, 0u);
-}
-// ---- insert this frame's 1/4-res samples (one per Pos4 texel)
-[numthreads(8, 8, 1)]
-void CSGInsert(uint3 id : SV_DispatchThreadID)
-{
-    LoadCam();
-    if (id.x >= W4 || id.y >= H4 || Coasting()) return;
-    uint o = id.y * W4 + id.x;
-    float4 P = Ld4(Pos4, o);
-    if (!(P.w > 0)) return;
-    float3 n = Ld4(Nrm4, o).xyz;
-    float3 v = CamPos - P.xyz; float dist = length(v); v /= max(dist, 1e-6);
-    if (dist > GRANGE_) return;                                          // background / far: not kept
-    float sp = P.w * 2.0 * Th / (float)min(H4, GREFH4_);                 // 1/4-res texel footprint (m), capped at the 640x360 training grid -> disk count independent of the internal resolution
-    uint lvl = (uint)clamp((int)floor(log2(max(sp, 1e-6) / GLVL0_) + 0.5), 0, GNLVL_ - 1);
-    float cs = GCs(lvl);
-    float base = GSIG_ * max(sp, cs);
-    float cosi = clamp(abs(dot(v, n)), GCosMin(), 1.0);
-    int3 cell = (int3)floor(P.xyz / cs);
-    uint key = 0x80000000u | (lvl << 27) | (NBucket(n) << 24) | ((uint)(cell.x & 255) << 16) | ((uint)(cell.y & 255) << 8) | (uint)(cell.z & 255);
-    uint b = GHash(key) * GSLOTS_, slot = GEMPTY_;
-    [loop] for (uint s = 0; s < GSLOTS_; s++) if (GMisc.Load((b + s) * 4) == key) { slot = b + s; break; }
-    if (slot == GEMPTY_)
-    {
-        [loop] for (uint s2 = 0; s2 < GSLOTS_; s2++)
-        {
-            uint prev;
-            GMisc.InterlockedCompareExchange((b + s2) * 4, 0u, key, prev);
-            if (prev == 0u) { slot = b + s2; GMisc.InterlockedAdd((GCNT_ + GC_NEW_) * 4, 1u); break; }
-            if (prev == key) { slot = b + s2; break; }
-        }
-    }
-    if (slot == GEMPTY_) { GMisc.InterlockedAdd((GCNT_ + GC_OVF_) * 4, 1u); return; }
-    float3 off = saturate(P.xyz / cs - (float3)cell);
-    uint3 qo = (uint3)floor(off * 1023.0 + 0.5);
-    int3 qn = (int3)round(n * 1024.0);
-    uint3 qc = Quant(BlockColor((int)id.x, (int)id.y, P.w));
-    uint qu = (uint)min(floor(base / cosi / cs * 256.0 + 0.5), 65535.0), qv = (uint)min(floor(base / cs * 256.0 + 0.5), 65535.0);
-    uint a = slot * 64;
-    GAcc.InterlockedAdd(a + 0, qo.x); GAcc.InterlockedAdd(a + 4, qo.y); GAcc.InterlockedAdd(a + 8, qo.z);
-    GAcc.InterlockedAdd(a + 12, asuint(qn.x)); GAcc.InterlockedAdd(a + 16, asuint(qn.y)); GAcc.InterlockedAdd(a + 20, asuint(qn.z));
-    GAcc.InterlockedAdd(a + 24, qc.x); GAcc.InterlockedAdd(a + 28, qc.y); GAcc.InterlockedAdd(a + 32, qc.z);
-    GAcc.InterlockedAdd(a + 36, qu); GAcc.InterlockedAdd(a + 40, qv); GAcc.InterlockedAdd(a + 44, 1u);
-    GAcc.Store3(a + 48, asuint(cell));                                   // anchor (same for all samples of this key)
-}
-// ---- resolve: EMA of this frame's samples, carving, range prune, budget drop, survivor histogram
-[numthreads(64, 1, 1)]
-void CSGResolve(uint3 id : SV_DispatchThreadID)
-{
-    LoadCam();
-    uint i = id.x;
-    if (i >= GCAP_) return;
-    uint key = GMisc.Load(i * 4);
-    if (key == 0u) return;
-    uint a = i * 64;
-    uint4 A0 = GAcc.Load4(a), A1 = GAcc.Load4(a + 16), A2 = GAcc.Load4(a + 32), A3 = GAcc.Load4(a + 48);
-    float4 p0 = Ld4(GPar, i * 4 + 0), p1 = Ld4(GPar, i * 4 + 1), p2 = Ld4(GPar, i * 4 + 2), p3 = Ld4(GPar, i * 4 + 3);
-    uint cnt = A2.w;
-    float cs = GCs((key >> 27) & 7u);
-    bool kill = false;
-    if (cnt > 0)
-    {
-        float ic = 1.0 / (float)cnt;
-        float3 sP = ((float3)asint(A3.xyz) + float3((float)A0.x, (float)A0.y, (float)A0.z) * (ic / 1023.0)) * cs;
-        float3 sN = float3((float)asint(A0.w), (float)asint(A1.x), (float)asint(A1.y)) * ic;
-        sN = sN / max(length(sN), 1e-6);
-        float3 sC = float3((float)A1.z, (float)A1.w, (float)A2.x) * (ic / FP_);
-        float sU = (float)A2.y * ic / 256.0 * cs, sV = (float)A2.z * ic / 256.0 * cs;
-        if (p0.w <= 0) { p0 = float4(sP, 1.0); p1 = float4(sN, sU); p2.w = sV; p3.xyz = sC; }
-        else
-        {
-            float al = max(1.0 / (p0.w + 1.0), ALPHA_MIN_);
-            p0.xyz += (sP - p0.xyz) * al;
-            float3 nn = p1.xyz + (sN - p1.xyz) * al; p1.xyz = nn / max(length(nn), 1e-6);
-            p1.w += (sU - p1.w) * al; p2.w += (sV - p2.w) * al;
-            p3.xyz += (sC - p3.xyz) * al;
-            p0.w = min(p0.w + 1.0, WMAX_);
-        }
-        p2.xyz = TangentU(p1.xyz, normalize(CamPos - p0.xyz));
-        p3.w = (float)FrameIdx;
-        GAcc.Store4(a, uint4(0, 0, 0, 0)); GAcc.Store4(a + 16, uint4(0, 0, 0, 0)); GAcc.Store4(a + 32, uint4(0, 0, 0, 0));
-    }
-    else if (p0.w > 0 && !Coasting())
-    {
-        if (SeenFree(p0.xyz, GDISK_ * max(p1.w, p2.w)))
-        {
-            p0.w *= CARVE_DECAY_;
-            if (p0.w < CARVE_KILL_) kill = true;
-        }
-    }
-    float3 dd = abs(p0.xyz - CamPos);
-    if (max(dd.x, max(dd.y, dd.z)) > GRANGE_) kill = true;
-    if (cnt == 0 && p0.w < asfloat(GMisc.Load((GCNT_ + GC_THR_) * 4))) kill = true;
-    if (p0.w <= 0) kill = true;
-    if (kill)
-    {
-        GMisc.Store(i * 4, 0u);
-        GPar.Store4(i * 64, uint4(0, 0, 0, 0));
-        return;
-    }
-    St4(GPar, i * 4 + 0, p0); St4(GPar, i * 4 + 1, p1); St4(GPar, i * 4 + 2, p2); St4(GPar, i * 4 + 3, p3);
-    GMisc.InterlockedAdd((GCNT_ + GC_LIVE_) * 4, 1u);
-    GMisc.InterlockedAdd((GCNT_ + GC_HIST_ + (uint)clamp((int)p0.w, 0, 63)) * 4, 1u);
-}
-// ---- budget: threshold for the next frame from the survivor histogram (1 thread)
-[numthreads(1, 1, 1)]
-void CSGBudget(uint3 id : SV_DispatchThreadID)
-{
-    uint budget = GBudget(), live = GMisc.Load((GCNT_ + GC_LIVE_) * 4);
-    float thr = 0;
-    if (budget > 0 && live > budget)
-    {
-        uint cum = 0;
-        [loop] for (int b = 63; b >= 0; b--)
-        {
-            uint h = GMisc.Load((GCNT_ + GC_HIST_ + (uint)b) * 4);
-            if (cum + h > budget) { thr = (float)(b + 1); break; }
-            cum += h;
-        }
-    }
-    GMisc.Store((GCNT_ + GC_THR_) * 4, asuint(thr));
-    GMisc.Store((GCNT_ + GC_LIVELAST_) * 4, live);
-    GMisc.Store((GCNT_ + GC_LIVE_) * 4, 0u);
-    GMisc.Store((GCNT_ + GC_NODES_) * 4, 0u);
-    [loop] for (uint k = 0; k < 64; k++) GMisc.Store((GCNT_ + GC_HIST_ + k) * 4, 0u);
-}
-// ---- grid: clear heads + brick flags, then link every live disk into the cells its bounding box touches near its plane
-[numthreads(64, 1, 1)]
-void CSGGridClear(uint3 id : SV_DispatchThreadID)
-{
-    uint gi = id.x;
-    if (gi < NC_ * N3_) GHead.Store(gi * 4, GEMPTY_);
-    if (gi < NC_ * NB3_) Brick.Store4(gi * 16, uint4(0, 0, 0, 0));
-}
-[numthreads(64, 1, 1)]
-void CSGGridInsert(uint3 id : SV_DispatchThreadID)
-{
-    LoadCam();
-    uint i = id.x;
-    if (i >= GCAP_ || GMisc.Load(i * 4) == 0u) return;
-    float4 p0 = Ld4(GPar, i * 4 + 0), p1 = Ld4(GPar, i * 4 + 1), p2 = Ld4(GPar, i * 4 + 2);
-    float r = GDISK_ * max(p1.w, p2.w);
-    int c = 0;   // finest cascade with r <= cell size that contains the disk centre (else coarser)
-    [loop] while (c < NC_ - 1 && (r > VS(c) || !InBox(c, CellOf(p0.xyz, c)))) c++;
-    GMisc.Store4((GREC_ + i * 8) * 4, uint4(asuint(p0.xyz), OctEnc(p1.xyz)));
-    GMisc.Store4((GREC_ + i * 8 + 4) * 4, uint4(OctEnc(p2.xyz), asuint(p1.w), asuint(p2.w), 0u));
-    float vs = VS(c);
-    int3 lo = (int3)floor((p0.xyz - r) / vs), hi = (int3)floor((p0.xyz + r) / vs);
-    int3 ctr = (int3)floor(p0.xyz / vs);
-    lo = max(lo, ctr - GAXMAX_ / 2); hi = min(hi, ctr + GAXMAX_ / 2);
-    float tol = 0.8660254 * vs, rr = r + tol;
-    [loop] for (int z = lo.z; z <= hi.z; z++)
-    [loop] for (int y = lo.y; y <= hi.y; y++)
-    [loop] for (int x = lo.x; x <= hi.x; x++)
-    {
-        int3 v = int3(x, y, z);
-        if (!InBox(c, v)) continue;
-        float3 cc = ((float3)v + 0.5) * vs - p0.xyz;
-        if (abs(dot(cc, p1.xyz)) > tol || dot(cc, cc) > rr * rr) continue;
-        uint node;
-        GMisc.InterlockedAdd((GCNT_ + GC_NODES_) * 4, 1u, node);
-        if (node >= GNODECAP_) return;
-        uint prev;
-        GHead.InterlockedExchange(SlotIndex(c, v) * 4, node, prev);
-        GMisc.Store2((GCAP_ + node * 2) * 4, uint2(i, prev));
-        Brick.Store(BrickIndex(c, v) * 16, 1u);
-    }
-}
-// ---- trace one ray against the disks (nearest hit; same outputs as Trace)
-bool GHitList(uint head, float3 O, float3 d, inout float best, inout uint bi)
-{
-    uint nd = head;
-    [loop] for (int k = 0; k < GLISTMAX_ && nd != GEMPTY_; k++)
-    {
-        uint2 e = GMisc.Load2((GCAP_ + nd * 2) * 4);
-        nd = e.y;
-        uint4 r0 = GMisc.Load4((GREC_ + e.x * 8) * 4);
-        float3 gp = asfloat(r0.xyz), gn = OctDec(r0.w);
-        float den = dot(d, gn);
-        if (abs(den) < 1e-4) continue;
-        float t = dot(gp - O, gn) / den;
-        if (!(t > 0.0) || t >= best) continue;
-        uint4 r1 = GMisc.Load4((GREC_ + e.x * 8 + 4) * 4);
-        float3 gu = OctDec(r1.x);
-        float3 X = O + d * t - gp;
-        float au = dot(X, gu) / max(asfloat(r1.y), 1e-6), av = dot(X, cross(gn, gu)) / max(asfloat(r1.z), 1e-6);
-        if (au * au + av * av <= GDISK_ * GDISK_) { best = t; bi = e.x; }
-    }
-    return bi != GEMPTY_;
-}
-bool GTrace(float3 O, float3 d, out float3 L, out float th, out float fac)
-{
-    L = 0; th = TMAX_; fac = 0;
-    float3 inv = float3(d.x != 0 ? 1.0 / d.x : INF_, d.y != 0 ? 1.0 / d.y : INF_, d.z != 0 ? 1.0 / d.z : INF_);
-    float t = 0, best = TMAX_; uint bi = GEMPTY_;
-    uint last0 = GEMPTY_, last1 = GEMPTY_, last2 = GEMPTY_;   // lists already tested (the ray is still inside that cell)
-    [loop] for (int s = 0; s < GMAXSTEPS_; s++)
-    {
-        if (t > TMAX_ || t >= best) break;
-        float3 p = O + d * t;
-        int cf = -1;
-        [loop] for (int c = 0; c < NC_; c++) if (InBox(c, CellOf(p, c))) { cf = c; break; }
-        if (cf < 0) break;
-        float tt = INF_;
-        [loop] for (int c2 = cf; c2 < NC_; c2++)
-        {
-            int3 v = CellOf(p, c2);
-            if (!InBox(c2, v)) continue;
-            float vs = VS(c2);
-            if (Brick.Load(BrickIndex(c2, v) * 16) == 0u) { tt = min(tt, ExitT(O, d, inv, (float3)((v >> 2) * 4) * vs, 4.0 * vs)); continue; }
-            uint si = SlotIndex(c2, v);
-            bool seen = (c2 == 0 && last0 == si) || (c2 == 1 && last1 == si) || (c2 == 2 && last2 == si);
-            if (!seen)
-            {
-                if (c2 == 0) last0 = si; else if (c2 == 1) last1 = si; else last2 = si;
-                uint hd = GHead.Load(si * 4);
-                if (hd != GEMPTY_) GHitList(hd, O, d, best, bi);
-            }
-            tt = min(tt, ExitT(O, d, inv, (float3)v * vs, vs));
-        }
-        t = tt + EPS_;
-    }
-    if (bi == GEMPTY_ || best >= TMAX_) return false;
-    L = Ld4(GPar, bi * 4 + 3).xyz; th = best;
-    fac = clamp(dot(Ld4(GPar, bi * 4 + 1).xyz, -d), 0.0, 1.0);
-    return true;
-}
-
 [numthreads(8, 8, 1)]
 void CSTrace(uint3 id : SV_DispatchThreadID)
 {
@@ -860,65 +540,16 @@ void CSTrace(uint3 id : SV_DispatchThreadID)
             float3 d = lx * tg + ly * bi + lz * n;
             float3 O = P.xyz + n * VS0_ + d * VS0_;
             float3 L; float th, fc;
-            if (((Flags & GAUSS_FLAG_) ? GTrace(O, d, L, th, fc) : Trace(O, d, L, th, fc))) { Es += L; Ds += d * Lum(L); hits += 1.0; hdS += th / TMAX_; faS += fc; } else hdS += 1.0;
+            if (Trace(O, d, L, th, fc)) { Es += L; Ds += d * Lum(L); hits += 1.0; hdS += th / TMAX_; faS += fc; } else hdS += 1.0;
         }
     }
     float3 E = PI_ * Es / (float)RRays;
     St4(Probe, pix * 3 + 0, float4(E, hits / (float)RRays));
     St4(Probe, pix * 3 + 1, float4(Ds, valid ? 1.0 : 0.0));
-    St4(Probe, pix * 3 + 2, float4(valid ? hdS / (float)RRays : 0.0, hits > 0 ? faS / hits : 0.0, 0, 0));   // [R26 vox9] ch7 mean hit dist, ch8 facing
+    St4(Probe, pix * 3 + 2, float4(valid ? hdS / (float)RRays : 0.0, hits > 0 ? faS / hits : 0.0, 0, 0));   // ch7 mean hit dist, ch8 facing
 }
 
 
-// ---- [gauss] trace, one thread per ray (8 probes x 8 rays per group, groupshared reduction): same rays/outputs as CSTrace
-groupshared float gsG[64 * 9];
-[numthreads(64, 1, 1)]
-void CSGTrace(uint3 gid : SV_GroupID, uint gi : SV_GroupIndex)
-{
-    LoadCam();
-    uint pix = gid.x * 8 + (gi >> 3), k = gi & 7u;
-    bool inR = pix < W8 * H8;
-    uint py = inR ? pix / W8 : 0, px = inR ? pix - py * W8 : 0;
-    uint q = (py * 2 + 1) * W4 + px * 2 + 1;
-    float4 P = Ld4(Pos4, q); float3 n = Ld4(Nrm4, q).xyz;
-    bool valid = inR && P.w > 0 && k < RRays;
-    float3 E = 0, Dl = 0; float hit = 0, hd = 1.0, fa = 0;
-    if (valid)
-    {
-        uint h1 = Pcg(pix ^ Pcg(FrameIdx * 2 + 1)); uint h2 = Pcg(h1);
-        float cp1 = U01(h1), cp2 = U01(h2);
-        float sgn = n.z >= 0 ? 1.0 : -1.0;
-        float aa = -1.0 / (sgn + n.z); float bb = n.x * n.y * aa;
-        float3 tg = float3(1.0 + sgn * n.x * n.x * aa, sgn * bb, -sgn * n.x);
-        float3 bi = float3(bb, sgn + n.y * n.y * aa, -n.y);
-        float u1 = ((float)k + 0.5) / (float)RRays + cp1; u1 = u1 - floor(u1);
-        float u2 = Vdc(k) + cp2; u2 = u2 - floor(u2);
-        float r = sqrt(u1), phi = 2.0 * PI_ * u2;
-        float3 d = r * cos(phi) * tg + r * sin(phi) * bi + sqrt(max(0.0, 1.0 - u1)) * n;
-        float3 O = P.xyz + n * VS0_ + d * VS0_;
-        float3 L; float th, fc;
-        if (GTrace(O, d, L, th, fc)) { E = L; Dl = d * Lum(L); hit = 1.0; hd = th / TMAX_; fa = fc; }
-    }
-    uint b = gi * 9;
-    gsG[b + 0] = E.x; gsG[b + 1] = E.y; gsG[b + 2] = E.z; gsG[b + 3] = Dl.x; gsG[b + 4] = Dl.y; gsG[b + 5] = Dl.z;
-    gsG[b + 6] = hit; gsG[b + 7] = hd; gsG[b + 8] = fa;
-    GroupMemoryBarrierWithGroupSync();
-    if (k != 0 || !inR) return;
-    float3 Es = 0, Ds = 0; float hits = 0, hdS = 0, faS = 0;
-    [unroll] for (uint j = 0; j < 8; j++)
-    {
-        uint c = (gi + j) * 9;
-        Es += float3(gsG[c], gsG[c + 1], gsG[c + 2]); Ds += float3(gsG[c + 3], gsG[c + 4], gsG[c + 5]);
-        hits += gsG[c + 6]; hdS += gsG[c + 7]; faS += gsG[c + 8];
-    }
-    bool pv = P.w > 0;
-    float3 Eo = PI_ * Es / (float)RRays;
-    St4(Probe, pix * 3 + 0, float4(Eo, hits / (float)RRays));
-    St4(Probe, pix * 3 + 1, float4(Ds, pv ? 1.0 : 0.0));
-    St4(Probe, pix * 3 + 2, float4(pv ? hdS / (float)RRays : 0.0, hits > 0 ? faS / hits : 0.0, 0, 0));
-}
-
-// ---- pass E: output of the temporal pass with no history (first frame of a fresh state)
 [numthreads(8, 8, 1)]
 void CSTemporal0(uint3 id : SV_DispatchThreadID)
 {
