@@ -16,9 +16,11 @@ OpenNR is licensed under the MIT License (see `LICENSE`). This project uses the 
 | **miniz** (`src/miniz.c`, `src/miniz.h`, `src/miniz_LICENSE.txt`) | MIT | ZIP compression for OpenEXR capture output (`src/exr_write.cpp`). |
 | **ONNX Runtime & DirectML** (headers, optional legacy backend) | MIT | Optional legacy `.onnx` execution path; not required by the pure DX12 `.linalg` runtime. |
 
-## Standalone Depth Detection & ReShade Attribution Note
+### ReShade
 
-`src/standalone/depth_tracker.cpp` is an independent, clean-room implementation written from scratch for OpenNR using Microsoft Detours. **No ReShade source code is included or copied.** The general post-processing technique of selecting a game's primary depth buffer by viewport/aspect matching, draw-call counting, and pre-clear snapshotting—as well as the standard depth linearization formula noted in `src/opennr.hlsl` and `src/capture.hlsl`—was popularized by **ReShade** and its `GenericDepth` add-on (Copyright (c) Patrick Mours, BSD-3-Clause).
+OpenNR's standalone depth buffer selection (`src/standalone/depth_tracker.cpp`) follows the approach used by ReShade and its Generic Depth add-on: viewport and aspect-ratio matching, draw-call counting, and copying the depth buffer before it is cleared. The depth linearization in `src/opennr.hlsl` and `src/capture.hlsl` uses the standard formula.
+
+ReShade: https://github.com/crosire/reshade, Copyright (c) Patrick Mours, BSD-3-Clause.
 
 ## Model & Research Foundations
 
