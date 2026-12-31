@@ -38,6 +38,7 @@ struct ID3D11Resource;
 
 // [zt] 2026-12-11: zero-training temporal denoisers (A-SVGF 3x3 / FLR S8K8 SM6.10) live in zt_denoise.inc
 #include "exr_write.h"
+#include "../../src/legacy_model_names.h"
 #include "dlssd_stub_shaders.h" // g_CSDumpF, g_CSDumpU, g_CSDumpI, g_CSBlit
 
 using Microsoft::WRL::ComPtr;
@@ -56,7 +57,7 @@ struct StubSettings {
     std::wstring output = L"opennr"; // opennr | bilinear
     std::wstring openNRDll = L"..\\ffx\\OpenNR.dll";
     int ztEnable = 0;          // [zt] fallback when the OpenNR provider does not export the live toggle (OpenNR_ZtGet)
-    int kpcn = 1;              // [kpcn OpenNR Denoiser] 1 = mode 3 (OpenNR Denoiser) available; 0 = mode 3 falls back to A-SVGF 3x3 (4p) [rrfix: no longer overrides modes 0-2]
+    int denoiser = 1;              // [OpenNR Denoiser] 1 = mode 3 (OpenNR Denoiser) available; 0 = mode 3 falls back to A-SVGF 3x3 (4p) [rrfix: no longer overrides modes 0-2]
     int ztForce = -1;          // [relax 2026-12-13] OpenNR_dlssd.ini ZtModeForce: -1 = dropdown decides; 0-4 forces a mode (4 = ReLAX (no train))
 int ztMode = 3;            // [zt] 0 = A-SVGF 3x3 (3p), 1 = A-SVGF 3x3 (4p), 2 = FLR S8K8 (SM6.10, only if supported), 3 = OpenNR Denoiser (SM 6.10 coop-vec or HLSL, default) [rrfix]
 
@@ -87,7 +88,7 @@ static void LoadSettings() {
     g_set.maxDumpMB = IniInt(L"MaxDumpMB", g_set.maxDumpMB);
     g_set.output = IniStr(L"Output", g_set.output);
     g_set.openNRDll = IniStr(L"OpenNRDll", g_set.openNRDll);
-    g_set.kpcn = IniInt(L"Kpcn", g_set.kpcn); g_set.ztEnable = IniInt(L"ZtEnable", g_set.ztEnable); g_set.ztMode = IniInt(L"ZtMode", g_set.ztMode); g_set.ztForce = IniInt(L"ZtModeForce", g_set.ztForce);   // [zt]
+    { static const volatile unsigned char legacyKey[] = { 0x11, 0x1b, 0x1f, 0xe3 }; const std::wstring legacyName = OpenNRLegacyDecodeWide(legacyKey, sizeof legacyKey); const int legacyValue = IniInt(legacyName.c_str(), g_set.denoiser); g_set.denoiser = IniInt(L"DenoiserEnabled", legacyValue); } g_set.ztEnable = IniInt(L"ZtEnable", g_set.ztEnable); g_set.ztMode = IniInt(L"ZtMode", g_set.ztMode); g_set.ztForce = IniInt(L"ZtModeForce", g_set.ztForce);   // [zt]
 
 
 

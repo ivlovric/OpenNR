@@ -52,7 +52,7 @@ static std::map<const void*, int> g_sm610Ok;
 static ComPtr<ID3D12Device> g_sm610Sac;
 static int g_sm610Dead = 0;
 static std::string g_sm610Why;
-static bool (*g_sm610Canary)(ID3D12Device* testDev) = nullptr;   // set by kpcn_v6.inc: compiles the KPCN coop-vec PSOs on the test device
+static bool (*g_sm610Canary)(ID3D12Device* testDev) = nullptr;   // set by opennr_denoiser.inc: compiles the OpenNR Denoiser coop-vec PSOs on the test device
 static bool g_sm610CanaryDone = false;
 static void Sm610RegRs(ID3D12RootSignature* rs, ID3DBlob* b) { std::lock_guard<std::mutex> lk(g_sm610Mx); if (rs && b) g_sm610Rs[rs] = b; }
 static UINT DxilShaderModel(const void* bc, size_t n) {   // 0x6A = SM 6.10; 0 = not DXIL / unknown
@@ -93,7 +93,7 @@ static bool Sm610SafeFor(const D3D12_COMPUTE_PIPELINE_STATE_DESC* pd) {
     if (g_sm610Dead) return false;
     auto it = g_sm610Ok.find(pd->CS.pShaderBytecode); if (it != g_sm610Ok.end()) return it->second == 1;
     if (!g_sm610Sac && !Sm610MakeSac()) { g_sm610Dead = 1; Log("SM 6.10 guard: %s - SM 6.10 PSOs skipped (HLSL fallback)", g_sm610Why.c_str()); return false; }
-    if (!g_sm610CanaryDone) {   // canary first: the KPCN coop-vec PSOs (known good on healthy drivers). If they kill the test device, the driver/app profile
+    if (!g_sm610CanaryDone) {   // canary first: the OpenNR Denoiser coop-vec PSOs (known good on healthy drivers). If they kill the test device, the driver/app profile
         g_sm610CanaryDone = true;   // is broken for cooperative vectors in this process (HogwartsLegacy.exe also loses the device at RUNTIME with the ZT coop-vec NN) -> all SM 6.10 off
         if (g_sm610Canary && !g_sm610Canary(g_sm610Sac.Get())) {
             char b[400]; snprintf(b, sizeof b, "driver removed the TEST device while compiling the SM 6.10 coop-vec canary PSOs (reason 0x%08X) - this driver/app profile breaks SM 6.10 cooperative vectors in this process; all SM 6.10 paths off, game device untouched", (unsigned)g_sm610Sac->GetDeviceRemovedReason());
@@ -210,7 +210,7 @@ static bool ZtWanted(int* mode) {
     if (m == 5 || m == 6) m = 3;   // [rebuild2 2026-12-18] Hybrid3 (SM6.10 / HLSL fp16) removed -> OpenNR Denoiser
     *mode = m; return on != 0;
 }
-#include "kpcn_v6.inc"
+#include "opennr_denoiser.inc"
 
 // [bench_h3 2026-12-14] optional per-pass GPU timestamps (OPENNR_ZT_BENCH=<csv path>); raw ticks, 7 slots per frame
 struct ZtBench { ID3D12QueryHeap* qh = nullptr; ID3D12Resource* rb = nullptr; bool pending = false; int frame = 0; int mask = 0; char path[512] = {}; bool checked = false; bool on = false; };
@@ -230,23 +230,23 @@ static void ZbPrev() { if (!g_zb.pending) return; g_zb.pending = false; UINT64* 
     if (f) { fprintf(f, "%d", g_zb.frame); for (int i = 0; i < 7; i++) fprintf(f, ",%llu", (unsigned long long)t[i]); fprintf(f, "\n"); fclose(f); } D3D12_RANGE wr{ 0, 0 }; g_zb.rb->Unmap(0, &wr); } g_zb.frame++; }
 static ID3D12Resource* ZtProcess(Feature* f, ID3D12GraphicsCommandList* cl, const NVSDK_NGX_Parameter* P, ID3D12Resource* color, ID3D12Resource* depth, ID3D12Resource* mvRes, uint32_t rw, uint32_t rh) {
     int mode = 1;
-    static std::map<Feature*, int> s_lastPath;   // [rrfix] last denoiser path per feature (3 = KPCN, 0 = classic ZT)
+    static std::map<Feature*, int> s_lastPath;   // [rrfix] last denoiser path per feature (3 = OpenNR Denoiser, 0 = classic ZT)
     if (!ZtWanted(&mode)) {
         { auto lp = s_lastPath.find(f); if (lp != s_lastPath.end()) { s_lastPath.erase(lp); ZtPublish(f->zt, 0, "Denoiser: off"); } }   // [rrfix] toggling off/on restarts history
         if (f->zt && f->zt->histValid) { f->zt->histValid = false; ZtPublish(f->zt, 0, "Denoiser: off"); }
         return color;
     }
-    // [rrfix 2026-12-13] dropdown drives the algorithm live: 0/1/2 classic ZT, 3 OpenNR Denoiser (Kpcn=0 in the ini disables it -> A-SVGF 4p).
+    // [rrfix 2026-12-13] dropdown drives the algorithm live: 0/1/2 classic ZT, 3 OpenNR Denoiser (DenoiserEnabled=0 in the ini disables it -> A-SVGF 4p).
     // Each path keeps its own history; when the user switches paths the newly selected one restarts its history (no stale reprojection).
     int hybVar = 0; if (mode == 5) hybVar = 1; else if (mode == 6) { mode = 5; hybVar = 2; }   // [install 2026-12-14] UI 5 = hybrid3 SM 6.10 coop-vec MulOptimal (auto fallback), UI 6 = hybrid3 HLSL fp16; both run the internal hybrid mode 5
     const int path = mode == 3 ? 3 : 0, prevPath = s_lastPath.count(f) ? s_lastPath[f] : -1;
     s_lastPath[f] = path;
     if (mode == 3) {
-        if (g_set.kpcn != 0) {
+        if (g_set.denoiser != 0) {
             if (prevPath != 3) { auto it = g_kp.find(f); if (it != g_kp.end() && it->second.k) it->second.k->histValid = false; }
             ID3D12Resource* kr = KpProcess(f, cl, P, color, depth, mvRes, rw, rh); if (kr) return kr;
         }
-        mode = 1;   // KPCN disabled / init failed -> A-SVGF 3x3 (4p)
+        mode = 1;   // OpenNR Denoiser disabled / init failed -> A-SVGF 3x3 (4p)
         s_lastPath[f] = 0;
     }
     if (prevPath == 3 && f->zt) f->zt->histValid = false;

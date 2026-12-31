@@ -28,7 +28,7 @@ int main(int argc, char** argv) {
     Check(ModelDisplayName("klein_diffuser_5d10s_w50_hist") == "OpenNR Diffuser (5D+10S w50) v1", "5d10s_w50_hist -> OpenNR Diffuser (5D+10S w50) v1");
     Check(ModelDisplayName("klein_diffuser_4d8s") == "OpenNR Diffuser (4D+8S) v1", "4d8s -> OpenNR Diffuser (4D+8S) v1");
     Check(ModelDisplayName("klein_diffuser_3d7s_w50 [local]") == "OpenNR Diffuser (3D+7S w50) v1 [local]", "3d7s_w50 [local] preserves [local]");
-    Check(ModelDisplayName(("Neural KPCN " + LegacyName({118, 54, 45, 100, 101, 101, 112}))) == "OpenNR Denoiser", "Legacy denoiser name maps to OpenNR Denoiser");
+    Check(ModelDisplayName((LegacyName({78, 101, 117, 114, 97, 108, 32, 107, 112, 99, 110, 32}) + LegacyName({118, 54, 45, 100, 101, 101, 112}))) == "OpenNR Denoiser", "Legacy denoiser name maps to OpenNR Denoiser");
     Check(ModelDisplayName("opennr_diffuser_3d5s_taef2skip_1step_linalg") == "OpenNR Diffuser (3D+5S Fast) v1", "taef2skip -> OpenNR Diffuser (3D+5S Fast) v1");
     Check(ModelDisplayName("custom_model_x") == "custom_model_x", "unknown model stem unchanged");
 

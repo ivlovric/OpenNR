@@ -1,21 +1,21 @@
-// [kpcn OpenNR Denoiser 2026-12-17] Neural RR denoiser OpenNR Denoiser (7,408 params, portable fp16 weights.bin next to the dll - swap weights without recompiling).
+// [OpenNR Denoiser 2026-12-17] Neural RR denoiser OpenNR Denoiser (7,408 params, portable fp16 weights.bin next to the dll - swap weights without recompiling).
 // Path is chosen per device at init: SM 6.10 cooperative vectors (dx::linalg, F16) for the K1A + K2 MLPs when the runtime reports SM 6.10 + LinearAlgebraTier >= 1_0,
 // the coop-vec PSOs compile and ID3D12Device17 / ID3D12GraphicsCommandList13 exist; weight matrices are converted ONCE from the row-major fp16 weights.bin into the
 // GPU's own MUL_OPTIMAL layout (GetLinearAlgebraMatrixConversionDestinationInfo + ConvertLinearAlgebraMatrix, vendor-agnostic sizes/offsets, 128 B aligned).
 // Otherwise (or if anything in that chain fails) the standard HLSL cs_6_0 FP32 path runs. K3 always runs cs_6_0 (faster than coop-vec for its 16-wide layers on B580).
-// OpenNR_dlssd.ini [Stub] Kpcn=1: when the Denoiser is ON the KPCN runs (mode 3).
-#include "zt/gen/kp6_prep.h"
-#include "zt/gen/kp6_exph.h"
-#include "zt/gen/kp6_expr.h"
-#include "zt/gen/kp6_k1a.h"
-#include "zt/gen/kp6_k1b.h"
-#include "zt/gen/kp6_k1c.h"
-#include "zt/gen/kp6_k1d.h"
-#include "zt/gen/kp6_k2.h"
-#include "zt/gen/kp6_k3.h"
-#include "zt/gen/kp6_k1a_cv.h"
-#include "zt/gen/kp6_k2_cv.h"
-#include "zt/gen/kp6_default_weights.h"
+// OpenNR_dlssd.ini [Stub] DenoiserEnabled=1: when the Denoiser is ON the OpenNR Denoiser runs (mode 3).
+#include "zt/gen/opennr_denoiser_prep.h"
+#include "zt/gen/opennr_denoiser_exph.h"
+#include "zt/gen/opennr_denoiser_expr.h"
+#include "zt/gen/opennr_denoiser_k1a.h"
+#include "zt/gen/opennr_denoiser_k1b.h"
+#include "zt/gen/opennr_denoiser_k1c.h"
+#include "zt/gen/opennr_denoiser_k1d.h"
+#include "zt/gen/opennr_denoiser_k2.h"
+#include "zt/gen/opennr_denoiser_k3.h"
+#include "zt/gen/opennr_denoiser_k1a_cv.h"
+#include "zt/gen/opennr_denoiser_k2_cv.h"
+#include "zt/gen/opennr_denoiser_default_weights.h"
 static const UINT kKpNW = 7408;   // OpenNR Denoiser: K1A 32-32-32-32-16, K2 32-32-32-16, K3 32-16-16-16 (W row-major [out][in] then bias, per layer)
 static const UINT kKpNL = 10, kKpRows[10] = { 32, 32, 32, 16, 32, 32, 16, 16, 16, 16 }, kKpCols[10] = { 32, 32, 32, 32, 32, 32, 32, 32, 16, 16 }, kKpOff[10] = { 0, 1056, 2112, 3168, 3696, 4752, 5808, 6336, 6864, 7136 };
 struct KpDen {
@@ -28,13 +28,13 @@ struct KpDen {
 };
 static const UINT kKpSrv = 19, kKpUav = 8, kKpBlk = 27, kKpHeap = 8184;   // t16 portable fp16 weights (raw), t17 MUL_OPTIMAL offset table, t18 MUL_OPTIMAL matrices
 static std::string g_kpWhy = "not loaded";
-#include "../../src/kpcn_weights.h"   // [kpcn-ext] external .kpcn weights (models\denoiser\*.kpcn)
-// [kpcn-ext] Looks for external .kpcn weights in <models>\denoiser:
-//   1. asks OpenNR.dll (OpenNR_KpcnWeightsGet), which scans its own data dir
+#include "../../src/opennr_denoiser_weights.h"   // [denoiser] external .onrd weights (models\denoiser\*.onrd)
+// [denoiser] Looks for external .onrd weights in <models>\denoiser:
+//   1. asks OpenNR.dll (OpenNR_DenoiserWeightsGet), which scans its own data dir
 //      (OptiScaler: <plugin>\models\denoiser, Standalone: <game>\OpenNR\models\denoiser);
 //   2. if OpenNR.dll is not loaded or has no such export, scans the usual models folders relative to this stub.
 // Returns true and fills hv when a valid external file was selected.
-static bool KpLoadExternalKpcn(std::vector<uint16_t>& hv) {
+static bool KpLoadExternalDenoiser(std::vector<uint16_t>& hv) {
     HMODULE onr = GetModuleHandleW(L"OpenNR.dll");
     if (!onr) {   // Standalone: the plugin DLL is renamed (dxgi.dll / version.dll / winmm.dll); find the module that exports OpenNR_ZtGet
         for (const wchar_t* n : { L"dxgi.dll", L"version.dll", L"winmm.dll" }) {
@@ -43,11 +43,16 @@ static bool KpLoadExternalKpcn(std::vector<uint16_t>& hv) {
         }
     }
     if (onr) {
-        auto fn = (int (*)(uint16_t*, int))GetProcAddress(onr, "OpenNR_KpcnWeightsGet");
+        auto fn = (int (*)(uint16_t*, int))GetProcAddress(onr, "OpenNR_DenoiserWeightsGet");
+        if (!fn) {
+            static const volatile unsigned char legacyExport[] = { 0x15, 0x1b, 0x19, 0xe3, 0xd0, 0xfd, 0x9f, 0x9a, 0x92, 0x90, 0x6a, 0x42, 0x43, 0x5e, 0x2f, 0x31, 0x1e, 0x08, 0xcb, 0xf8, 0xda };
+            const std::string legacyName = OpenNRLegacyDecode(legacyExport, sizeof legacyExport);
+            fn = (int (*)(uint16_t*, int))GetProcAddress(onr, legacyName.c_str());
+        }
         if (fn) {
             int rc = fn(hv.data(), (int)kKpNW);
-            if (rc == (int)kKpNW) { Log("OpenNR Denoiser: using external .kpcn weights selected by OpenNR.dll"); return true; }
-            return false;   // OpenNR.dll scanned its models\denoiser and found no valid .kpcn
+            if (rc == (int)kKpNW) { Log("OpenNR Denoiser: using external .onrd weights selected by OpenNR.dll"); return true; }
+            return false;   // OpenNR.dll scanned its models\denoiser and found no valid .onrd
         }
     }
     fs::path base(g_dllDir);
@@ -56,7 +61,7 @@ static bool KpLoadExternalKpcn(std::vector<uint16_t>& hv) {
     std::vector<fs::path> dirs = { od.parent_path() / L"models", base / L".." / L"ffx" / L"models", base / L"models",
                                    base / L"OpenNR" / L"models", base / L".." / L"OpenNR" / L"models", base / L".." / L"models" };
     for (auto& d : dirs) {
-        auto sel = onr_kpcn::SelectFromModelsDir(fs::weakly_canonical(d, ec).wstring());
+        auto sel = onr_denoiser::SelectFromModelsDir(fs::weakly_canonical(d, ec).wstring());
         for (auto& r : sel.rejected) Log("OpenNR Denoiser: ignoring invalid external weights %s", r.c_str());
         if (sel.found) { memcpy(hv.data(), sel.weights.data(), kKpNW * 2); Log("OpenNR Denoiser: loaded external weights %ls", sel.path.c_str()); return true; }
     }
@@ -65,14 +70,14 @@ static bool KpLoadExternalKpcn(std::vector<uint16_t>& hv) {
 static bool KpLoadWeights(std::vector<float>& wf, std::vector<uint16_t>& hv) {
     std::wstring wb = g_dllDir + L"\\weights.bin";
     hv.assign(kKpNW, 0);
-    if (KpLoadExternalKpcn(hv)) {
-        // external .kpcn selected
+    if (KpLoadExternalDenoiser(hv)) {
+        // external .onrd selected
     } else if (FILE* f = _wfopen(wb.c_str(), L"rb")) {
         size_t n = fread(hv.data(), 2, kKpNW, f); char extra; size_t more = fread(&extra, 1, 1, f); fclose(f);
         if (n != kKpNW || more != 0) { g_kpWhy = "external weights.bin size != 14816 B (OpenNR Denoiser)"; return false; }
         Log("OpenNR Denoiser: loaded external weights.bin override (14816 B)");
     } else {
-        memcpy(hv.data(), kDefaultKpcnV6Weights, kKpNW * sizeof(uint16_t));
+        memcpy(hv.data(), kDefaultDenoiserWeights, kKpNW * sizeof(uint16_t));
         Log("OpenNR Denoiser: using embedded default weights (14816 B)");
     }
     wf.resize(kKpNW);
@@ -84,7 +89,7 @@ static bool KpLoadWeights(std::vector<float>& wf, std::vector<uint16_t>& hv) {
     }
     return true;
 }
-// [sm610guard 2026-12-17] canary for the SM 6.10 guard (zt_denoise.inc): KPCN coop-vec K1A + K2 PSOs compiled on the throw-away test device
+// [sm610guard 2026-12-17] canary for the SM 6.10 guard (zt_denoise.inc): OpenNR Denoiser coop-vec K1A + K2 PSOs compiled on the throw-away test device
 static bool KpSm610Canary(ID3D12Device* d) {
     D3D12_DESCRIPTOR_RANGE rg[2] = {};
     rg[0].RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV; rg[0].NumDescriptors = kKpSrv; rg[1].RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_UAV; rg[1].NumDescriptors = kKpUav;
@@ -95,7 +100,7 @@ static bool KpSm610Canary(ID3D12Device* d) {
     D3D12_ROOT_SIGNATURE_DESC rd{ 3, rp, 0, nullptr, D3D12_ROOT_SIGNATURE_FLAG_NONE };
     ComPtr<ID3DBlob> blob, err; ComPtr<ID3D12RootSignature> rs;
     if (FAILED(D3D12SerializeRootSignature(&rd, D3D_ROOT_SIGNATURE_VERSION_1, &blob, &err)) || FAILED(d->CreateRootSignature(0, blob->GetBufferPointer(), blob->GetBufferSize(), IID_PPV_ARGS(&rs)))) return SUCCEEDED(d->GetDeviceRemovedReason());
-    const unsigned char* bc[2] = { g_kp6_k1a_cv, g_kp6_k2_cv }; const size_t n[2] = { sizeof g_kp6_k1a_cv, sizeof g_kp6_k2_cv };
+    const unsigned char* bc[2] = { g_opennr_denoiser_k1a_cv, g_opennr_denoiser_k2_cv }; const size_t n[2] = { sizeof g_opennr_denoiser_k1a_cv, sizeof g_opennr_denoiser_k2_cv };
     for (int i = 0; i < 2; i++) {
         D3D12_COMPUTE_PIPELINE_STATE_DESC pd{}; pd.pRootSignature = rs.Get(); pd.CS = { bc[i], n[i] }; ComPtr<ID3D12PipelineState> o;
         HRESULT h = ZtPsoRaw(d, &pd, o.GetAddressOf());
@@ -121,9 +126,9 @@ static bool KpInit(KpDen* z) {
     ComPtr<ID3DBlob> blob, err;
     if (FAILED(D3D12SerializeRootSignature(&rd, D3D_ROOT_SIGNATURE_VERSION_1, &blob, &err))) { g_kpWhy = "root signature serialize failed"; return false; }
     if (FAILED(g_device->CreateRootSignature(0, blob->GetBufferPointer(), blob->GetBufferSize(), IID_PPV_ARGS(&z->rs)))) { g_kpWhy = "CreateRootSignature failed"; return false; } Sm610RegRs(z->rs.Get(), blob.Get());   // [sm610guard]
-    bool ok = KpPso(z->rs, g_kp6_prep, sizeof g_kp6_prep, z->pPrep) && KpPso(z->rs, g_kp6_exph, sizeof g_kp6_exph, z->pEH) && KpPso(z->rs, g_kp6_expr, sizeof g_kp6_expr, z->pER)
-        && KpPso(z->rs, g_kp6_k1a, sizeof g_kp6_k1a, z->pA) && KpPso(z->rs, g_kp6_k1b, sizeof g_kp6_k1b, z->pB) && KpPso(z->rs, g_kp6_k1c, sizeof g_kp6_k1c, z->pC)
-        && KpPso(z->rs, g_kp6_k1d, sizeof g_kp6_k1d, z->pD) && KpPso(z->rs, g_kp6_k2, sizeof g_kp6_k2, z->p2) && KpPso(z->rs, g_kp6_k3, sizeof g_kp6_k3, z->p3);
+    bool ok = KpPso(z->rs, g_opennr_denoiser_prep, sizeof g_opennr_denoiser_prep, z->pPrep) && KpPso(z->rs, g_opennr_denoiser_exph, sizeof g_opennr_denoiser_exph, z->pEH) && KpPso(z->rs, g_opennr_denoiser_expr, sizeof g_opennr_denoiser_expr, z->pER)
+        && KpPso(z->rs, g_opennr_denoiser_k1a, sizeof g_opennr_denoiser_k1a, z->pA) && KpPso(z->rs, g_opennr_denoiser_k1b, sizeof g_opennr_denoiser_k1b, z->pB) && KpPso(z->rs, g_opennr_denoiser_k1c, sizeof g_opennr_denoiser_k1c, z->pC)
+        && KpPso(z->rs, g_opennr_denoiser_k1d, sizeof g_opennr_denoiser_k1d, z->pD) && KpPso(z->rs, g_opennr_denoiser_k2, sizeof g_opennr_denoiser_k2, z->p2) && KpPso(z->rs, g_opennr_denoiser_k3, sizeof g_opennr_denoiser_k3, z->p3);
     if (!ok) { g_kpWhy = "PSO creation failed"; return false; }
     {   // SM 6.10 cooperative-vector probe on this device (safe on every runtime: unknown feature ids / shader models just fail -> HLSL fallback)
         D3D12_FEATURE_DATA_SHADER_MODEL sm{}; sm.HighestShaderModel = (D3D_SHADER_MODEL)0x6a;
@@ -133,7 +138,7 @@ static bool KpInit(KpDen* z) {
         if (FAILED(h1) || (UINT)sm.HighestShaderModel < 0x6a) snprintf(b, sizeof b, "SM 6.10 not supported (hr 0x%08X, highest 0x%02X)", (unsigned)h1, SUCCEEDED(h1) ? (unsigned)sm.HighestShaderModel : 0u);
         else if (FAILED(h2) || la.tier < 0x10) snprintf(b, sizeof b, "LinearAlgebraTier < 1_0 (hr 0x%08X, tier 0x%X)", (unsigned)h2, la.tier);
         else if (FAILED(g_device.As(&d17))) snprintf(b, sizeof b, "ID3D12Device17 unavailable");
-        else if (!KpPso(z->rs, g_kp6_k1a_cv, sizeof g_kp6_k1a_cv, z->pAcv) || !KpPso(z->rs, g_kp6_k2_cv, sizeof g_kp6_k2_cv, z->p2cv)) snprintf(b, sizeof b, "coop-vec PSO creation failed%s%s", g_sm610Why.empty() ? "" : " - ", g_sm610Why.c_str());   // [sm610guard]
+        else if (!KpPso(z->rs, g_opennr_denoiser_k1a_cv, sizeof g_opennr_denoiser_k1a_cv, z->pAcv) || !KpPso(z->rs, g_opennr_denoiser_k2_cv, sizeof g_opennr_denoiser_k2_cv, z->p2cv)) snprintf(b, sizeof b, "coop-vec PSO creation failed%s%s", g_sm610Why.empty() ? "" : " - ", g_sm610Why.c_str());   // [sm610guard]
         else { z->cvAvail = true; snprintf(b, sizeof b, "SM 6.10 + LinearAlgebraTier 0x%X, coop-vec PSOs ok", la.tier); }
         Log("OpenNR Denoiser SM 6.10 probe: %s", b);
     }

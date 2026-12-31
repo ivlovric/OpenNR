@@ -46,7 +46,7 @@
 #include "linalg_inproc.h"    // [inproc-linalg 2026-12-18]
 #include "diffuser_style_label.h"   // [stylelabel] game_faithful / default shown as "Game faithful"
 #include "model_display_name.h"     // [v1-names] clean v1 model display labels
-#include "kpcn_weights.h"          // [kpcn-ext] external OpenNR Denoiser weights (models\denoiser\*.kpcn)
+#include "opennr_denoiser_weights.h"          // [denoiser] external OpenNR Denoiser weights (models\denoiser\*.onrd)
 #include "imgui.h"            // [led 2026-12-24] Capture tab LED dots
 
 #include "ffx_api.h"
@@ -3712,7 +3712,7 @@ static void LoadSettingsFromApi() {
     g_api->GetString(g_plugin, "PrivateModelDir", b, sizeof b, ""); g_privDir = fs::path(std::string(b)).wstring();
     ScanModels();
     gs::Load(g_api, g_plugin);   // [genstyle]
-    char nn[128] = {}; g_api->GetString(g_plugin, "Network", nn, sizeof nn, "fast_a");
+    char nn[128] = {}; g_api->GetString(g_plugin, "Network", nn, sizeof nn, "");
     for (size_t i = 0; i < g_netNames.size(); i++) if (g_netNames[i] == nn) s.net = (int)i;
     std::lock_guard<std::mutex> l(g_setMx); g_set = s;
 }
@@ -3736,7 +3736,7 @@ static void LoadSettingsFromEnv() {
     auto env = [](const char* k, const char* d) { char b[512]; DWORD n = GetEnvironmentVariableA(k, b, sizeof b); return std::string(n ? b : d); };
     Settings s;
     g_privDir = fs::path(env("OPENNR_PRIVATE_DIR", "")).wstring(); ScanModels();
-    std::string net = env("OPENNR_NET", "fast_a"); for (size_t i = 0; i < g_netNames.size(); i++) if (g_netNames[i] == net) s.net = (int)i;
+    std::string net = env("OPENNR_NET", ""); for (size_t i = 0; i < g_netNames.size(); i++) if (g_netNames[i] == net) s.net = (int)i;
     s.res = atoi(env("OPENNR_RES", "0").c_str()); s.diffuserRes = SanitizeDiffuserRes(atoi(env("OPENNR_DIFFUSER_RES", "0").c_str())); s.enhancerRes = std::clamp(atoi(env("OPENNR_ENHANCER_RES", "0").c_str()), 0, 3); s.mode = atoi(env("OPENNR_MODE", "0").c_str()); s.chain = atoi(env("OPENNR_CHAIN", "0").c_str()); s.apply = atoi(env("OPENNR_APPLY", "0").c_str()); s.sync = atoi(env("OPENNR_SYNC", "0").c_str()) != 0; s.enabled = atoi(env("OPENNR_ENABLED", "1").c_str()) != 0;
     s.tonemap = atoi(env("OPENNR_TONEMAP", "2").c_str()); s.maxLag = (float)atof(env("OPENNR_MAXLAG", "3").c_str()); s.depthTol = (float)atof(env("OPENNR_DEPTHTOL", "0.03").c_str()); s.smooth = (float)atof(env("OPENNR_SMOOTH", "0").c_str()); s.overlay = atoi(env("OPENNR_OVERLAY", "0").c_str()) != 0; s.strength = (float)atof(env("OPENNR_STRENGTH", "1").c_str());
     s.useMV = atoi(env("OPENNR_MV", "1").c_str()) != 0; s.zt = atoi(env("OPENNR_ZT", "0").c_str()) != 0; s.ztMode = std::clamp(atoi(env("OPENNR_ZTMODE", "3").c_str()), 0, 6); if (s.ztMode == 0 || s.ztMode == 2) s.ztMode = 3;
@@ -3791,28 +3791,28 @@ extern "C" __declspec(dllexport) int OpenNR_GetVoxStab(int idx, float* out13) {
     return (int)v.size();
 }
 // [zt] stub <-> tab: raw saved mode (the stub falls back FLR -> A-SVGF 3x3 (4p) itself when SM 6.10 is unavailable)
-// [kpcn-ext] External OpenNR Denoiser weights. Scans <data dir>\models\denoiser\*.kpcn once
+// [denoiser] External OpenNR Denoiser weights. Scans <data dir>\models\denoiser\*.onrd once
 // (OptiScaler: <plugin>\models\denoiser, Standalone: <game>\OpenNR\models\denoiser) and logs the result.
-// The dlssd stub, which runs the OpenNR Denoiser, calls OpenNR_KpcnWeightsGet when the denoiser starts:
-//   returns 7408 and fills out[7408] with the FP16 weights of the selected valid .kpcn file,
+// The dlssd stub, which runs the OpenNR Denoiser, calls OpenNR_DenoiserWeightsGet when the denoiser starts:
+//   returns 7408 and fills out[7408] with the FP16 weights of the selected valid .onrd file,
 //   returns 0 when there is no valid external file (the stub keeps its built-in weights),
 //   returns -1 when out is null or count is too small.
-static std::once_flag g_kpcnOnce; static onr_kpcn::Selection g_kpcnSel;
-static const onr_kpcn::Selection& KpcnExternal() {
-    std::call_once(g_kpcnOnce, [] {
-        g_kpcnSel = onr_kpcn::SelectFromModelsDir(g_dllDir + L"\\models");
-        for (auto& r : g_kpcnSel.rejected) Log("OpenNR Denoiser: ignoring invalid external weights %s", r.c_str());
-        if (g_kpcnSel.found) Log("OpenNR Denoiser: external weights %ls (%d .kpcn file(s) found)", g_kpcnSel.path.c_str(), g_kpcnSel.candidates);
-        else Log("OpenNR Denoiser: no valid external .kpcn weights in %ls\\models\\denoiser - built-in weights", g_dllDir.c_str());
+static std::once_flag g_denoiserOnce; static onr_denoiser::Selection g_denoiserSel;
+static const onr_denoiser::Selection& DenoiserExternal() {
+    std::call_once(g_denoiserOnce, [] {
+        g_denoiserSel = onr_denoiser::SelectFromModelsDir(g_dllDir + L"\\models");
+        for (auto& r : g_denoiserSel.rejected) Log("OpenNR Denoiser: ignoring invalid external weights %s", r.c_str());
+        if (g_denoiserSel.found) Log("OpenNR Denoiser: external weights %ls (%d .onrd file(s) found)", g_denoiserSel.path.c_str(), g_denoiserSel.candidates);
+        else Log("OpenNR Denoiser: no valid external .onrd weights in %ls\\models\\denoiser - built-in weights", g_dllDir.c_str());
     });
-    return g_kpcnSel;
+    return g_denoiserSel;
 }
-extern "C" __declspec(dllexport) int OpenNR_KpcnWeightsGet(uint16_t* out, int count) {
-    if (!out || count < (int)onr_kpcn::kParamCount) return -1;
-    const auto& s = KpcnExternal();
+extern "C" __declspec(dllexport) int OpenNR_DenoiserWeightsGet(uint16_t* out, int count) {
+    if (!out || count < (int)onr_denoiser::kParamCount) return -1;
+    const auto& s = DenoiserExternal();
     if (!s.found) return 0;
-    memcpy(out, s.weights.data(), onr_kpcn::kParamCount * sizeof(uint16_t));
-    return (int)onr_kpcn::kParamCount;
+    memcpy(out, s.weights.data(), onr_denoiser::kParamCount * sizeof(uint16_t));
+    return (int)onr_denoiser::kParamCount;
 }
 extern "C" __declspec(dllexport) int OpenNR_ZtGet(int* mode) { std::lock_guard<std::mutex> l(g_setMx); if (mode) { *mode = std::clamp(g_set.ztMode, 0, 6); if (*mode == 0 || *mode == 2) *mode = 3; } return g_set.zt ? 1 : 0; }   // [rrfix] 3 = OpenNR Denoiser
 // [led 2026-12-13] optional: the dlssd stub reports which ray-reconstruction inputs the game supplied this frame (bits: 1 diffuse albedo, 2 specular albedo, 4 normals, 8 roughness, 16 specular hit distance)
@@ -3868,7 +3868,7 @@ BOOL APIENTRY DllMain(HMODULE h, DWORD reason, LPVOID lpvReserved) {
                 Log("OpenNR startup: mode=OptiScaler, module=%ls, data dir=%ls", p, lay.dataDir.c_str());
             }
         }
-        KpcnExternal();   // [kpcn-ext] log which OpenNR Denoiser weights are selected
+        DenoiserExternal();   // [denoiser] log which OpenNR Denoiser weights are selected
         DisableThreadLibraryCalls(h);
         cap::InitDefaults();       // [capture] default hotkeys without OptiScaler (smoke harness)
         LoadSettingsFromEnv();     // replaced by OptiPluginInit when OptiScaler loads us

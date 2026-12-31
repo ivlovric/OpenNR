@@ -26,5 +26,5 @@ ReShade: https://github.com/crosire/reshade, Copyright (c) Patrick Mours, BSD-3-
 
 - **FLUX.2 Klein** (Black Forest Labs) — Base rectified-flow DiT architecture distilled and pruned for the OpenNR Diffuser models. Refer to Black Forest Labs' model license for weight distribution terms.
 - **TAEF2** (madebyollin, MIT) — Tiny AutoEncoder for FLUX.2 used for fast latent decoding in OpenNR Diffuser packages.
-- **KPCN** (Bako et al., *"Kernel-Predicting Convolutional Networks for Denoising Monte Carlo Renderings"*, SIGGRAPH 2017) — Architectural inspiration for OpenNR Denoiser.
+- **Kernel-Predicting Convolutional Networks** (Bako et al., *"Kernel-Predicting Convolutional Networks for Denoising Monte Carlo Renderings"*, SIGGRAPH 2017) — Architectural inspiration for OpenNR Denoiser.
 - **A-SVGF / ReLAX** (Schied et al. / NVIDIA Real-Time Denoisers) — Reference algorithms for the non-neural fallback denoiser modes.

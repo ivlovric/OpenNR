@@ -96,7 +96,7 @@ Run CPU-only pre-build regression tests in `tests/` before deploying a new `Open
 
 - [Enhancer Fine-Tuning Recipe](docs/training_enhancer_ft.md)
 - [Enhancer Training and Fine-Tuning](docs/training_enhancer.md) - train or fine-tune OpenNR Enhancer and export a .linalg package for models/.
-- [Denoiser Training Recipe](docs/training_denoiser.md) - train or fine-tune OpenNR Denoiser and export external .kpcn weights for models/denoiser/.
+- [Denoiser Training Recipe](docs/training_denoiser.md) - train or fine-tune OpenNR Denoiser and export external .onrd weights for models/denoiser/.
 - [Creating Custom Diffuser Styles](docs/creating_styles.md) - generate your own .kstyle presets from a text prompt with tools/make_kstyle.py (CPU only, no retraining).
 - [OpenNR_Bench](bench/README.md) - standalone DirectX 12 benchmark of the OpenNR network building blocks; run it with no arguments on any GPU and submit the report.
 

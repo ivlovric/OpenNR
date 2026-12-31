@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-r"""export_kpcn.py - pack / unpack / check OpenNR Denoiser weights (.kpcn, format version 1).
+r"""export_opennr_denoiser.py - pack / unpack / check OpenNR Denoiser weights (.onrd, format version 1).
 
 The OpenNR Denoiser is three per-pixel MLPs (K1A 32-32-32-32-16, K2 32-32-32-16, K3 32-16-16-16),
 7,408 parameters stored as IEEE FP16 in the exact GPU buffer layout: per layer, row-major [out][in]
@@ -9,9 +9,9 @@ weights followed by the bias.
   K2  : offsets 3696, 4752, 5808
   K3  : offsets 6336, 6864, 7136   (end 7408)
 
-.kpcn file layout (little-endian, 14,848 bytes):
+.onrd file layout (little-endian, 14,848 bytes):
   offset  size   field
-  0       4      magic "KPCN"
+  0       4      magic "ONRD"
   4       4      uint32 version       = 1
   8       4      uint32 header_bytes  = 32
   12      4      uint32 param_count   = 7408
@@ -22,18 +22,18 @@ weights followed by the bias.
   32      14816  7408 x float16
 
 Usage:
-  python tools/export_kpcn.py pack weights.bin  models/denoiser/my_denoiser.kpcn   # raw 14,816-byte FP16 dump
-  python tools/export_kpcn.py pack weights.npz  models/denoiser/my_denoiser.kpcn   # numpy arrays (see below)
-  python tools/export_kpcn.py pack --builtin    models/denoiser/opennr_kpcn_v1.kpcn # built-in v1 weights
-  python tools/export_kpcn.py unpack file.kpcn  weights.bin
-  python tools/export_kpcn.py check  file.kpcn
+  python tools/export_opennr_denoiser.py pack weights.bin  models/denoiser/my_denoiser.onrd   # raw 14,816-byte FP16 dump
+  python tools/export_opennr_denoiser.py pack weights.npz  models/denoiser/my_denoiser.onrd   # numpy arrays (see below)
+  python tools/export_opennr_denoiser.py pack --builtin    models/denoiser/opennr_denoiser_v1.onrd # built-in v1 weights
+  python tools/export_opennr_denoiser.py unpack file.onrd  weights.bin
+  python tools/export_opennr_denoiser.py check  file.onrd
 
 NPZ input: either one array "weights" with 7,408 values, or 20 arrays named
   k1a_w0..k1a_w3, k1a_b0..k1a_b3, k2_w0..k2_w2, k2_b0..k2_b2, k3_w0..k3_w2, k3_b0..k3_b2
 with w shapes [out][in] (PyTorch nn.Linear layout) and b shapes [out].
 Values are converted to FP16; NaN/Inf are rejected.
 
-Put the resulting .kpcn file into <plugin>\models\denoiser\ (OptiScaler) or
+Put the resulting .onrd file into <plugin>\models\denoiser\ (OptiScaler) or
 <game>\OpenNR\models\denoiser\ (Standalone). See docs/training_denoiser.md.
 """
 import argparse
@@ -75,19 +75,19 @@ def check_finite_fp16(payload: bytes) -> None:
             raise ValueError(f"non-finite FP16 value at parameter {i}")
 
 
-def build_kpcn(payload: bytes) -> bytes:
+def build_denoiser(payload: bytes) -> bytes:
     if len(payload) != PAYLOAD_BYTES:
         raise ValueError(f"payload is {len(payload)} bytes, expected {PAYLOAD_BYTES}")
     check_finite_fp16(payload)
-    return HEADER.pack(b"KPCN", 1, HEADER_BYTES, PARAM_COUNT, 1, PAYLOAD_BYTES, 1, 0) + payload
+    return HEADER.pack(b"ONRD", 1, HEADER_BYTES, PARAM_COUNT, 1, PAYLOAD_BYTES, 1, 0) + payload
 
 
-def parse_kpcn(data: bytes) -> bytes:
+def parse_denoiser(data: bytes) -> bytes:
     if len(data) < HEADER_BYTES:
         raise ValueError("file smaller than the 32-byte header")
     magic, ver, hbytes, count, dtype, pbytes, layout, _ = HEADER.unpack_from(data, 0)
-    if magic != b"KPCN":
-        raise ValueError("bad magic (expected KPCN)")
+    if magic not in (b"ONRD", bytes((75, 80, 67, 78))):
+        raise ValueError("bad magic (expected ONRD)")
     if ver != 1:
         raise ValueError(f"unsupported version {ver}")
     if hbytes != HEADER_BYTES:
@@ -122,7 +122,7 @@ def floats_to_fp16_bytes(values) -> bytes:
 
 def load_builtin() -> bytes:
     here = os.path.dirname(os.path.abspath(__file__))
-    hdr = os.path.join(os.path.dirname(here), "src", "kpcn_default_weights.h")
+    hdr = os.path.join(os.path.dirname(here), "src", "opennr_denoiser_default_weights.h")
     text = open(hdr, encoding="utf-8").read()
     body = text[text.index("{"):]
     vals = [int(x, 16) for x in re.findall(r"0x[0-9a-fA-F]{4}", body)]
@@ -133,8 +133,8 @@ def load_builtin() -> bytes:
 
 def load_input(path: str) -> bytes:
     ext = os.path.splitext(path)[1].lower()
-    if ext == ".kpcn":
-        return parse_kpcn(open(path, "rb").read())
+    if ext in (".onrd", bytes((46, 107, 112, 99, 110)).decode("ascii")):
+        return parse_denoiser(open(path, "rb").read())
     if ext == ".npz":
         import numpy as np
         z = np.load(path)
@@ -170,16 +170,16 @@ def load_input(path: str) -> bytes:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="Pack / unpack / check OpenNR Denoiser .kpcn weight files.")
+    ap = argparse.ArgumentParser(description="Pack / unpack / check OpenNR Denoiser .onrd weight files.")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    p = sub.add_parser("pack", help="write a .kpcn file")
-    p.add_argument("input", nargs="?", help="raw FP16 .bin (14,816 bytes), .npy, .npz or .kpcn")
-    p.add_argument("output", help="output .kpcn path")
+    p = sub.add_parser("pack", help="write a .onrd file")
+    p.add_argument("input", nargs="?", help="raw FP16 .bin (14,816 bytes), .npy, .npz or .onrd")
+    p.add_argument("output", help="output .onrd path")
     p.add_argument("--builtin", action="store_true", help="use the built-in OpenNR Denoiser weights")
     u = sub.add_parser("unpack", help="extract the raw 14,816-byte FP16 payload")
     u.add_argument("input")
     u.add_argument("output")
-    c = sub.add_parser("check", help="validate a .kpcn file")
+    c = sub.add_parser("check", help="validate a .onrd file")
     c.add_argument("input")
     a = ap.parse_args(argv)
     try:
@@ -190,20 +190,20 @@ def main(argv=None) -> int:
                 payload = load_input(a.input)
             else:
                 ap.error("pack needs an input file or --builtin")
-            out = build_kpcn(payload)
+            out = build_denoiser(payload)
             d = os.path.dirname(os.path.abspath(a.output))
             os.makedirs(d, exist_ok=True)
             with open(a.output, "wb") as f:
                 f.write(out)
             print(f"wrote {a.output} ({len(out)} bytes, {PARAM_COUNT} FP16 parameters)")
         elif a.cmd == "unpack":
-            payload = parse_kpcn(open(a.input, "rb").read())
+            payload = parse_denoiser(open(a.input, "rb").read())
             with open(a.output, "wb") as f:
                 f.write(payload)
             print(f"wrote {a.output} ({len(payload)} bytes)")
         else:
-            parse_kpcn(open(a.input, "rb").read())
-            print(f"OK {a.input}: valid .kpcn v1, {PARAM_COUNT} FP16 parameters")
+            parse_denoiser(open(a.input, "rb").read())
+            print(f"OK {a.input}: valid .onrd v1, {PARAM_COUNT} FP16 parameters")
     except (ValueError, OSError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1

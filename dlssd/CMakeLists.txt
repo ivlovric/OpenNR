@@ -58,7 +58,7 @@ add_custom_command(OUTPUT ${SHH}
   COMMAND ${DXC} -nologo -T cs_6_0 -O3 -E CSBlit -D BLIT -Vn g_CSBlit -Fh ${B}/sh_blit.h ${SH}
   COMMAND ${CMAKE_COMMAND} -DOUT=${SHH} -DDIR=${B} -P ${CMAKE_CURRENT_SOURCE_DIR}/cat_shaders.cmake
   DEPENDS ${SH})
-add_library(OpenNR_dlssd SHARED src/dlssd_stub.cpp src/kpcn_v6.inc src/zt_denoise.inc ${SHH})
+add_library(OpenNR_dlssd SHARED src/dlssd_stub.cpp src/opennr_denoiser.inc src/zt_denoise.inc ${SHH})
 target_include_directories(OpenNR_dlssd BEFORE PRIVATE ${AGILITY_INC})
 target_include_directories(OpenNR_dlssd PRIVATE ${B} ${CMAKE_CURRENT_SOURCE_DIR}/src ${NGX_INC} ${FFX_INC})
 target_compile_definitions(OpenNR_dlssd PRIVATE UNICODE _UNICODE _CRT_SECURE_NO_WARNINGS)

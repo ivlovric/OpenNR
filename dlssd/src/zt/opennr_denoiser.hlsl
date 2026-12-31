@@ -1,4 +1,4 @@
-// [kpcn OpenNR Denoiser 2026-12-17] OpenNR Denoiser (7,408 params; K1A 32-32-32-32-16, K2 32-32-32-16, K3 32-16-16-16); weights from the portable fp16 weights.bin.
+// [OpenNR Denoiser 2026-12-17] OpenNR Denoiser (7,408 params; K1A 32-32-32-32-16, K2 32-32-32-16, K3 32-16-16-16); weights from the portable fp16 weights.bin.
 // Standard HLSL compute (cs_6_0, FP32 MLP from fp16 weights) - one entry per pass, selected with -D. Root: b0 20 dwords, t0-t15, u0-u7.
 #include "common.hlsli"
 #define KP_GF  gPad0      // 1 = real G-buffer (albedo + normals), 0 = dropout path (alb 1, depth normals)

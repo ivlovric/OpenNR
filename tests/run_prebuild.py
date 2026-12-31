@@ -31,6 +31,7 @@ def main():
   ("config_cso",[py,"tests/check_config_cso.py"]+([a.pkg] if a.pkg else [])),
   ("v1_ui_naming",ps+["tests/run_v1_ui_naming.ps1"]),
  ("public_dll_strings",[py,"tests/check_public_dll_strings.py"]+([a.package] if a.package else [])),
+ ("public_names",[py,"tests/check_public_names.py"]+([a.package] if a.package else [])+([a.bench] if a.bench and str(a.bench).lower().endswith(".zip") else [])),
   ("gpu_vendor_and_shader_plan",ps+["tests/run_gpu_vendor_and_shader_plan.ps1"]),
   ("nv_w8a8_bk64",ps+["tests/run_nv_w8a8_bk64.ps1"]),
  ]
