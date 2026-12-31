@@ -33,8 +33,8 @@ See [Creating Custom Diffuser Styles](docs/creating_styles.md) and `tools/make_k
 
 ## Models & Features
 
-- **OpenNR Enhancer v1** — Real-time temporal neural lighting & GI enhancer with an 1/8-res GPU voxel GI probe, colored bounce gate, and reactive/transparency-aware temporal stability.
-- **OpenNR Diffuser v1** — 1-step pruned & temporally distilled FLUX.2 Klein neural diffuser with hot-swappable `.kstyle` prompt embeddings (`Game faithful` baseline via `game_faithful.kstyle`, plus custom styles and a Style Strength slider).
+- **OpenNR Enhancer** — Real-time temporal neural lighting & GI enhancer with an 1/8-res GPU voxel GI probe, colored bounce gate, and reactive/transparency-aware temporal stability.
+- **OpenNR Diffuser** — 1-step pruned & temporally distilled FLUX.2 Klein neural diffuser with hot-swappable `.kstyle` prompt embeddings (`Game faithful` baseline via `game_faithful.kstyle`, plus custom styles and a Style Strength slider).
 - **OpenNR Denoiser** (plus `A-SVGF` and `ReLAX` fallbacks) — Real-time ray-reconstruction denoiser for DLSS-RR games via the OpenNR `dlssd` stub.
 - **Built-in Capture Tab** — In-game OpenEXR burst and RT-pair capture (HDR color, depth, motion vectors, reactive/transparency masks, and DLSS-RR G-buffer channels) for independent dataset creation and fine-tuning.
 
