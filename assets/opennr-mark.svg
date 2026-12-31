@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 340" role="img" aria-label="OpenNR">
+
+  <defs>
+    <linearGradient id="hex" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#168CFF"/>
+      <stop offset="0.5" stop-color="#1EC4F6"/>
+      <stop offset="1" stop-color="#1AE4F0"/>
+    </linearGradient>
+    <linearGradient id="lens" x1="0" y1="0.1" x2="1" y2="0.9">
+      <stop offset="0" stop-color="#8EFCFF"/>
+      <stop offset="0.3" stop-color="#36F0FF"/>
+      <stop offset="0.65" stop-color="#129FFF"/>
+      <stop offset="1" stop-color="#0A55C4"/>
+    </linearGradient>
+    <clipPath id="hexclip">
+      <polygon points="165,15 294,89 294,251 165,327 36,251 36,89"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#hexclip)">
+    <g fill="none" stroke="#1B8EC8" stroke-width="1.8">
+      <rect x="96.9" y="81.4" width="15.2" height="15.2" rx="1.2"/>
+<rect x="55.9" y="102.4" width="15.2" height="15.2" rx="1.2"/>
+<rect x="76.4" y="102.4" width="15.2" height="15.2" rx="1.2"/>
+<rect x="96.9" y="102.4" width="15.2" height="15.2" rx="1.2"/>
+<rect x="117.4" y="102.4" width="15.2" height="15.2" rx="1.2"/>
+<rect x="137.9" y="102.4" width="15.2" height="15.2" rx="1.2"/>
+<rect x="35.4" y="123.4" width="15.2" height="15.2" rx="1.2"/>
+<rect x="56.4" y="123.4" width="15.2" height="15.2" rx="1.2"/>
+<rect x="76.4" y="123.4" width="15.2" height="15.2" rx="1.2"/>
+<rect x="96.9" y="123.4" width="15.2" height="15.2" rx="1.2"/>
+<rect x="117.9" y="123.4" width="15.2" height="15.2" rx="1.2"/>
+<rect x="138.4" y="123.4" width="15.2" height="15.2" rx="1.2"/>
+<rect x="14.9" y="144.9" width="15.2" height="15.2" rx="1.2"/>
+<rect x="35.4" y="144.9" width="15.2" height="15.2" rx="1.2"/>
+<rect x="56.4" y="144.4" width="15.2" height="15.2" rx="1.2"/>
+<rect x="76.4" y="144.4" width="15.2" height="15.2" rx="1.2"/>
+<rect x="96.9" y="144.9" width="15.2" height="15.2" rx="1.2"/>
+<rect x="117.4" y="144.9" width="15.2" height="15.2" rx="1.2"/>
+<rect x="14.9" y="166.4" width="15.2" height="15.2" rx="1.2"/>
+<rect x="35.9" y="165.9" width="15.2" height="15.2" rx="1.2"/>
+<rect x="55.9" y="165.9" width="15.2" height="15.2" rx="1.2"/>
+<rect x="76.9" y="165.9" width="15.2" height="15.2" rx="1.2"/>
+<rect x="96.9" y="165.9" width="15.2" height="15.2" rx="1.2"/>
+<rect x="117.9" y="166.4" width="15.2" height="15.2" rx="1.2"/>
+<rect x="137.9" y="166.4" width="15.2" height="15.2" rx="1.2"/>
+<rect x="14.9" y="187.4" width="15.2" height="15.2" rx="1.2"/>
+<rect x="35.4" y="187.4" width="15.2" height="15.2" rx="1.2"/>
+<rect x="55.9" y="186.9" width="15.2" height="15.2" rx="1.2"/>
+<rect x="76.4" y="187.4" width="15.2" height="15.2" rx="1.2"/>
+<rect x="96.9" y="187.4" width="15.2" height="15.2" rx="1.2"/>
+<rect x="117.4" y="187.4" width="15.2" height="15.2" rx="1.2"/>
+<rect x="137.9" y="187.4" width="15.2" height="15.2" rx="1.2"/>
+<rect x="35.4" y="208.4" width="15.2" height="15.2" rx="1.2"/>
+<rect x="55.9" y="208.4" width="15.2" height="15.2" rx="1.2"/>
+<rect x="76.4" y="208.4" width="15.2" height="15.2" rx="1.2"/>
+<rect x="96.9" y="208.4" width="15.2" height="15.2" rx="1.2"/>
+<rect x="117.4" y="208.4" width="15.2" height="15.2" rx="1.2"/>
+<rect x="137.9" y="208.4" width="15.2" height="15.2" rx="1.2"/>
+<rect x="56.4" y="229.4" width="15.2" height="15.2" rx="1.2"/>
+<rect x="76.4" y="229.9" width="15.2" height="15.2" rx="1.2"/>
+<rect x="96.9" y="229.9" width="15.2" height="15.2" rx="1.2"/>
+<rect x="117.4" y="229.9" width="15.2" height="15.2" rx="1.2"/>
+<rect x="137.9" y="229.9" width="15.2" height="15.2" rx="1.2"/>
+<rect x="97.4" y="250.4" width="15.2" height="15.2" rx="1.2"/>
+    </g>
+    <path d="M158,62 C184,78 204,100 216,122" fill="none" stroke="#1AA4E6" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M160,284 C186,266 206,242 218,218" fill="none" stroke="#168FD8" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M190,66 A 156 156 0 0 0 190,280 A 150 150 0 0 0 190,66 Z" fill="url(#lens)"/>
+    <path d="M190,66 A 162 162 0 0 1 190,280" fill="none" stroke="#62EEFF" stroke-width="2.3"/>
+    <g stroke="#45D8FF" stroke-width="2.5" stroke-linecap="round" fill="none">
+      <path d="M208,96 L244,72"/>
+      <path d="M226,126 L290,100"/>
+      <path d="M234,173 L298,173"/>
+      <path d="M224,218 L288,244"/>
+      <path d="M206,250 L242,276"/>
+    </g>
+  </g>
+  <polygon points="165,15 294,89 294,251 165,327 36,251 36,89" fill="none" stroke="url(#hex)" stroke-width="5" stroke-linejoin="round"/>
+
+</svg>

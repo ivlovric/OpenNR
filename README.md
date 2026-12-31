@@ -1,0 +1,69 @@
+<p align="center"><img src="assets/opennr_logo.png" alt="OpenNR" width="160"></p>
+
+# OpenNR
+
+**OpenNR** is an open, pure DirectX 12 HLSL real-time neural rendering plugin for PC games. It runs neural enhancers, 1-step neural diffusers, and ray-reconstruction denoisers directly inside a game's DX12 command stream using Shader Model 6.10 LinAlg Matrix (`dx::linalg`) with an automatic `cs_6_2` HLSL fallback—with zero vendor runtime dependencies (no TensorRT, OpenVINO, or ROCm DLLs required).
+
+## Models & Features
+
+- **OpenNR Enhancer v1** — Real-time temporal neural lighting & GI enhancer with an 1/8-res GPU voxel GI probe, colored bounce gate, and reactive/transparency-aware temporal stability.
+- **OpenNR Diffuser v1** — 1-step pruned & temporally distilled FLUX.2 Klein neural diffuser with hot-swappable `.kstyle` prompt embeddings (`Game faithful` baseline via `game_faithful.kstyle`, plus custom styles and a Style Strength slider).
+- **OpenNR KPCN Denoiser** (`Neural KPCN`, plus `A-SVGF` and `ReLAX` fallbacks) — Real-time ray-reconstruction denoiser for DLSS-RR games via the OpenNR `dlssd` stub.
+- **Built-in Capture Tab** — In-game OpenEXR burst and RT-pair capture (HDR color, depth, motion vectors, reactive/transparency masks, and DLSS-RR G-buffer channels) for independent dataset creation and fine-tuning.
+
+## Operating Modes
+
+### Mode 1: OptiScaler (Recommended for games with an upscaler)
+Supports **DX12**, **Vulkan**, and **DX11** (via OptiScaler's `Dx11withDx12` bridge) with full SM 6.10 LinAlg acceleration.
+1. Install OptiScaler in your game directory.
+2. Place `OpenNR.dll` and your `models/` folder in OptiScaler's plugin/custom upscaler directory and select **OpenNR** as the upscaler (for DX11 games, set `Dx11Upscaler = OpenNR` in `OptiScaler.ini`).
+3. Open OptiScaler's menu using **OptiScaler's own configured hotkey** and open the **OpenNR** tab.
+
+### Mode 2: Standalone (DX11 & DX12 games without an upscaler)
+Supports **DX11** and **DX12** games that do not ship DLSS/FSR/XeSS.
+1. Copy the Standalone `OpenNR.dll` as `winmm.dll` next to the game executable (`dxgi.dll` or `version.dll` also work as the proxy name).
+2. Place models and Agility SDK binaries under `<game>\OpenNR\models\public\` and `<game>\OpenNR\D3D12\`.
+3. Press **`End`** (the built-in Standalone default hotkey) in-game to open the OpenNR overlay.
+
+## GPU & Driver Requirements
+
+OpenNR runs on any DirectX 12 GPU via its `cs_6_2` HLSL fallback, and automatically accelerates matrix operations with **DirectX 12 Shader Model 6.10 LinAlg Matrix (`dx::linalg`)** when supported by the driver and Agility SDK 1.621+:
+- **Intel Arc B-series (Battlemage):** Intel Graphics Driver supporting Agility SDK 1.621 / SM 6.10 LinAlg (XMX acceleration).
+- **NVIDIA RTX & AMD RDNA:** Latest drivers with DirectX 12 SM 6.10 LinAlg Matrix support (Wave32 / 25.5 KB SLM kernels included).
+
+## Model Downloads
+
+- **OpenNR Enhancer v1** packages are distributed via **GitHub Releases**.
+- **OpenNR Diffuser v1** packages (and `styles/game_faithful.kstyle` + style packs) are distributed via **Hugging Face**.
+
+Place `.linalg` descriptors in `models/public/` and their corresponding package folders in `models/linalg/<package>/`.
+
+## Building from Source
+
+Requirements: Windows 10/11 x64, Visual Studio 2022 or newer (C++20, MASM), CMake 3.20+, and the Windows 11 SDK (for `dxc.exe`).
+
+All third-party headers and libraries are vendored in `deps/` (DirectX 12 Agility SDK 1.621 headers, Dear ImGui, Microsoft Detours, AMD FidelityFX SDK v2 headers, OptiScaler plugin SDK header, Streamline headers, ONNX Runtime and DirectML headers, and the DXC HLSL headers with `dx/linalg.h`), so a fresh clone builds without any external SDK paths.
+
+One configure and one build produce both `OpenNR.dll` (in `build/Release/`) and `OpenNR_dlssd.dll` (the DLSS Ray Reconstruction provider, also in `build/Release/`):
+
+```powershell
+cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+cmake --build build --config Release
+```
+
+`OpenNR_dlssd.dll` can be skipped with `-DOPENNR_BUILD_DLSSD=OFF`. The NVIDIA NGX headers (`nvsdk_ngx_defs.h`, `nvsdk_ngx_params.h`) are not included in this repository; when `OpenNR_dlssd.dll` is built, CMake downloads these two official NVIDIA DLSS SDK headers at configure time from the pinned NVIDIA/DLSS commit `9981c63` (v310.9.16) into the build directory and checks their SHA256. To use a local copy instead, pass `-DNGX_INC=<path-to-NVIDIA-DLSS-include>`. The vendored dependency locations can be overridden with `-DAGILITY_INC=`, `-DFFX_INC=`, `-DOPTI_SDK=`, `-DIMGUI_DIR=`, `-DDETOURS_INC=`, `-DDETOURS_LIB=`, `-DSL_INC=`, `-DNGX_INC=`, `-DORT_INC=` and `-DDML_INC=`.
+
+The denoiser shaders embedded in `OpenNR_dlssd.dll` are precompiled into `dlssd/src/zt/gen/*.h` and committed, so no shader regeneration is needed to build.
+
+Run CPU-only pre-build regression tests in `tests/` before deploying a new `OpenNR.dll`. Test scratch files go to `tmp/` in the repository (override with the `OPENNR_TMP` environment variable).
+
+## Training Recipes
+
+- [Enhancer Fine-Tuning Recipe](docs/training_enhancer_ft.md)
+- [Enhancer Training and Fine-Tuning](docs/training_enhancer.md) - train or fine-tune OpenNR Enhancer and export a .linalg package for models/.
+- [Denoiser Training Recipe](docs/training_denoiser.md) - train or fine-tune Neural KPCN and export external .kpcn weights for models/denoiser/.
+- [Creating Custom Diffuser Styles](docs/creating_styles.md) - generate your own .kstyle presets from a text prompt with tools/make_kstyle.py (CPU only, no retraining).
+
+## License & Attributions
+
+OpenNR is released under the [MIT License](LICENSE). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for third-party library licenses and attributions.

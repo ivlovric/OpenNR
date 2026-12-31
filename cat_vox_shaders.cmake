@@ -1,0 +1,7 @@
+string(REPLACE "," ";" ENTRIES "${ENTRIES}")
+set(ALL "#pragma once\n")
+foreach(e ${ENTRIES})
+  file(READ ${DIR}/vp_${e}.h X)
+  string(APPEND ALL "${X}\n")
+endforeach()
+file(WRITE ${OUT} "${ALL}")

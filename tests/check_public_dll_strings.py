@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+"""Regression: shipped OpenNR DLLs must not contain internal model or style names.
+
+Scans ASCII and UTF-16LE, case-insensitively.
+usage: python tests/check_public_dll_strings.py [dll-or-zip ...]
+       python tests/check_public_dll_strings.py --require-build
+       python tests/check_public_dll_strings.py --drop <release-zip-or-dir>
+"""
+import argparse
+import pathlib
+import sys
+import zipfile
+
+REPO = pathlib.Path(__file__).resolve().parent.parent
+FORBIDDEN = tuple("".join(chr(c) for c in codes) for codes in (
+    (82, 50, 55, 67,),
+    (86, 65, 69, 95, 72, 97, 108, 102,),
+    (112, 97, 115, 115, 45, 49,),
+    (112, 97, 115, 115, 45, 50,),
+    (104, 105, 115, 116, 95, 102, 105, 120, 101, 100,),
+    (115, 116, 100, 50,),
+    (119, 53, 48, 115,),
+    (95, 100, 101, 102, 97, 117, 108, 116, 95,),
+    (72, 111, 114, 114, 111, 114,),
+    (79, 87, 82, 45,),
+    (82, 50, 55, 65,),
+    (118, 111, 120, 57, 95, 114, 103, 98,),
+    (118, 54, 45, 100, 101, 101, 112,),
+))
+OWN_DLLS = {"opennr.dll", "winmm.dll", "dxgi.dll", "version.dll", "opennr_dlssd.dll"}
+REQUIRED = ("OpenNR.dll", "OpenNR_dlssd.dll")
+
+
+def scan(data):
+    hits = []
+    lower = data.lower()
+    for term in FORBIDDEN:
+        for encoding in ("ascii", "utf-16le"):
+            count = lower.count(term.lower().encode(encoding))
+            if count:
+                hits.append((term, encoding, count))
+    return hits
+
+
+def self_test():
+    for term in FORBIDDEN:
+        for value in (term.lower(), term.upper()):
+            for encoding in ("ascii", "utf-16le"):
+                for prefix in (b"\x00", b"\xff\x00"):
+                    if not scan(prefix + value.encode(encoding) + b"\x00"):
+                        raise AssertionError("scanner missed a forbidden string")
+    if scan(b"OpenNR Enhancer v1\x00" + "Game faithful".encode("utf-16le")):
+        raise AssertionError("scanner rejected public names")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("paths", nargs="*")
+    ap.add_argument("--package", "--drop")
+    ap.add_argument("--require-build", action="store_true")
+    a = ap.parse_args()
+    self_test()
+    paths = [pathlib.Path(p) for p in a.paths]
+    if a.package:
+        paths.append(pathlib.Path(a.package))
+    if not paths or a.require_build:
+        build = REPO / "build" / "Release"
+        for name in REQUIRED + ("winmm.dll",):
+            p = build / name
+            if p.exists() or (a.require_build and name in REQUIRED):
+                paths.append(p)
+
+    files = []
+    failed = False
+    for p in paths:
+        if p.is_dir():
+            found = [f for f in sorted(p.rglob("*")) if f.is_file() and f.name.lower() in OWN_DLLS]
+            if not found:
+                print(f"FAIL {p}: no OpenNR DLLs found")
+                failed = True
+            for f in found:
+                files.append((str(f), f.read_bytes()))
+        elif not p.is_file():
+            print(f"FAIL {p}: file not found")
+            failed = True
+        elif zipfile.is_zipfile(p):
+            found = []
+            with zipfile.ZipFile(p) as z:
+                for e in z.infolist():
+                    if e.filename.replace(chr(92), "/").split("/")[-1].lower() in OWN_DLLS:
+                        found.append((f"{p}!{e.filename}", z.read(e)))
+            if not found:
+                print(f"FAIL {p}: no OpenNR DLLs found")
+                failed = True
+            files.extend(found)
+        else:
+            files.append((str(p), p.read_bytes()))
+
+    for label, data in files:
+        if not data.startswith(b"MZ"):
+            print(f"FAIL {label}: not a Windows binary")
+            failed = True
+            continue
+        hits = scan(data)
+        if hits:
+            failed = True
+            for term, encoding, count in hits:
+                print(f"FAIL {label}: {term} ({encoding}, {count})")
+        else:
+            print(f"PASS {label}: no internal names")
+    if not paths:
+        print("PUBLIC_DLL_STRINGS: scanner self-test passed; no built DLLs yet")
+    print("PUBLIC_DLL_STRINGS", "FAIL" if failed else "PASS")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

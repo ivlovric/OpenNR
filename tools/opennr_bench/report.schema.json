@@ -1,0 +1,204 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OpenNR_Bench report",
+  "type": "object",
+  "required": [
+    "tool",
+    "tool_version",
+    "scope",
+    "system",
+    "timing",
+    "networks"
+  ],
+  "properties": {
+    "tool": {
+      "const": "OpenNR_Bench"
+    },
+    "tool_version": {
+      "type": "string"
+    },
+    "scope": {
+      "type": "string"
+    },
+    "privacy": {
+      "type": "string"
+    },
+    "system": {
+      "type": "object",
+      "required": [
+        "gpu",
+        "vendor_id",
+        "device_id",
+        "driver",
+        "os_build",
+        "linalg_tier",
+        "vendor_variant"
+      ],
+      "properties": {
+        "gpu": {
+          "type": "string"
+        },
+        "vendor_id": {
+          "type": "string"
+        },
+        "device_id": {
+          "type": "string"
+        },
+        "subsystem_id": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "integer"
+        },
+        "vram_mb": {
+          "type": "integer"
+        },
+        "driver": {
+          "type": "string"
+        },
+        "os_build": {
+          "type": "string"
+        },
+        "shader_model": {
+          "type": "string"
+        },
+        "shader_model_hr": {
+          "type": "string"
+        },
+        "linalg_tier": {
+          "type": "integer"
+        },
+        "linalg_hr": {
+          "type": "string"
+        },
+        "wave_ops": {
+          "type": "boolean"
+        },
+        "wave_lane_min": {
+          "type": "integer"
+        },
+        "wave_lane_max": {
+          "type": "integer"
+        },
+        "total_lane_count": {
+          "type": "integer"
+        },
+        "groupshared_limit_bytes": {
+          "type": "integer"
+        },
+        "vendor_variant": {
+          "type": "string"
+        },
+        "selected_variant": {
+          "type": "string"
+        }
+      }
+    },
+    "timing": {
+      "type": "object",
+      "properties": {
+        "warmup": {
+          "type": "integer"
+        },
+        "passes": {
+          "type": "integer"
+        },
+        "statistic": {
+          "type": "string"
+        }
+      }
+    },
+    "networks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "network",
+          "elements"
+        ],
+        "properties": {
+          "network": {
+            "type": "string"
+          },
+          "elements": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "name",
+                "shape",
+                "shader",
+                "mode",
+                "status",
+                "median_ms",
+                "metric",
+                "achieved",
+                "max_abs_diff",
+                "psnr_db",
+                "correctness"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "shape": {
+                  "type": "string"
+                },
+                "shader": {
+                  "type": "string"
+                },
+                "mode": {
+                  "enum": [
+                    "SM 6.10",
+                    "fallback"
+                  ]
+                },
+                "status": {
+                  "enum": [
+                    "ok",
+                    "error",
+                    "skipped"
+                  ]
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "median_ms": {
+                  "type": "number"
+                },
+                "metric": {
+                  "enum": [
+                    "TOPS",
+                    "TFLOPS",
+                    "GB/s"
+                  ]
+                },
+                "achieved": {
+                  "type": "number"
+                },
+                "pct_peak": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "max_abs_diff": {
+                  "type": "number"
+                },
+                "psnr_db": {
+                  "type": "number"
+                },
+                "correctness": {
+                  "enum": [
+                    "pass",
+                    "fail"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
