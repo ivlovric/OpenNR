@@ -19,7 +19,7 @@ With the OpenNR `dlssd` stub active in a DLSS-RR game (such as Cyberpunk 2077 wi
 - **Loss:** Relative L1 / SMAPE in linear HDR + perceptual/gradient L1 + motion-warped temporal loss (measuring T-flicker and high-frequency detail stability separately on valid pixels).
 
 ## 4. External weights: the `.kpcn` file format
-Trained weights do not need to be baked into a DLL. Save them as a `.kpcn` file and drop it into the plugin's `models\denoiser\` folder.
+Trained weights do not need to be baked into a DLL. Save them as a `.kpcn` file and copy it into the plugin's `models\denoiser\` folder.
 
 A `.kpcn` file is 14,848 bytes, little-endian:
 

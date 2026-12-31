@@ -1,4 +1,5 @@
 . (Join-Path $PSScriptRoot 'opennr_tmp.ps1')
+# Usage: powershell -File tests\run_enhancer_tool.ps1
 # Regression [enhancer-tool]: CPU-only checks for tools/train_enhancer.py.
 # 1) --export-only on a synthetic checkpoint writes weights.bin, vox_rgb_gate.bin and a .linalg descriptor
 #    with the expected sizes and finite values.

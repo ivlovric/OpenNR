@@ -4,7 +4,7 @@
 Scans ASCII and UTF-16LE, case-insensitively.
 usage: python tests/check_public_dll_strings.py [dll-or-zip ...]
        python tests/check_public_dll_strings.py --require-build
-       python tests/check_public_dll_strings.py --drop <release-zip-or-dir>
+       python tests/check_public_dll_strings.py --package <release-zip-or-dir>
 """
 import argparse
 from collections import Counter
@@ -99,7 +99,7 @@ def self_test():
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("paths", nargs="*")
-    ap.add_argument("--package", "--drop")
+    ap.add_argument("--package")
     ap.add_argument("--require-build", action="store_true")
     a = ap.parse_args()
     self_test()

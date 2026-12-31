@@ -52,9 +52,9 @@ inline std::string ModelDisplayName(const std::string& rawNet) {
             if (j == std::string::npos) break;
             i = j + 1;
         }
-        if (!depthTok.empty() && lo.find("_taef2skip") != std::string::npos) {
-            const bool focal = ("_" + lo + "_").find("_focal_") != std::string::npos;
-            out = "OpenNR Diffuser (" + depthTok + (focal ? " Fast Focal" : " Fast") + ") v1";
+        if (!depthTok.empty() && (lo.find("_taef2skip") != std::string::npos || lo.find("_taef2") != std::string::npos)) {
+            // Focal attention is the attention used by these packages, not a separate menu variant.
+            out = "OpenNR Diffuser (" + depthTok + " Fast" + ") v1";
         }
         else if (!depthTok.empty() && !widthTok.empty())
             out = "OpenNR Diffuser (" + depthTok + " " + widthTok + ") v1";

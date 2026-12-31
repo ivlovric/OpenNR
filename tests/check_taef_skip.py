@@ -3,6 +3,10 @@ Static: engine wiring, shader build entry, display name, plan validation.
 GPU (when OPENNR_SKIP_PKG is set): each skip matches a NumPy reference on the SM 6.10 and cs_6_2 paths,
 skip storage stays inside B3 on every preset, and the live game path (Delta + Full RGB) passes.
 """
+import sys as _sys
+if __name__ == "__main__" and any(a in ("-h", "--help") for a in _sys.argv[1:]):
+    print(__doc__.strip())
+    raise SystemExit(0)
 import os, sys, subprocess
 import numpy as np
 import opennr_paths as OP

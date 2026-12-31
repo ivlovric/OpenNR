@@ -1,4 +1,5 @@
 . (Join-Path $PSScriptRoot 'opennr_tmp.ps1')
+# Usage: powershell -File tests\run_v1_ui_naming.ps1
 $ErrorActionPreference = 'Continue'
 # Regression [v1-release 2026-12-27]: CPU-only unit test for OpenNR Plugin v1 UI, naming, style, and release docs.
 $env:TEMP = $OpenNRTmp; $env:TMP = $OpenNRTmp

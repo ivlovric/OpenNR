@@ -3,7 +3,7 @@
 // Why a separate process: LinAlg (SM 6.10) needs the Agility SDK 1.621 D3D12Core, which only loads when the process EXE exports
 // D3D12SDKVersion/D3D12SDKPath. A game EXE does not export 621, so the game's own device (system D3D12Core) has no LinAlg.
 // This EXE exports 621 and loads .\linalg_d3d12\D3D12Core.dll.
-// Model file: <net>_1920x1080.linalg (text: plan=<dir with plan_linalg.txt, weights.bin, io_layout.txt, cso\>, relative to the .linalg file).
+// Model file: <net>.linalg (text: plan=<dir with plan_linalg.txt, weights.bin, io_layout.txt, cso\>, relative to the .linalg file).
 // Usage (started by OpenNR.dll): OpenNR_LinAlgHost.exe <parent pid> <adapter luid low> <adapter luid high>
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX

@@ -27,3 +27,6 @@ __pycache__/
 !deps/agility/bin/
 !deps/agility/bin/x64/
 !assets/opennr_logo.png
+# Released model packages are part of the repository
+!models/**/*.bin
+!models/**/*.linalg

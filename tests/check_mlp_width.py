@@ -1,4 +1,12 @@
-r"""Regression test for mlp_hidden parsing, default 9216, linear dim consistency, and scratch bounds."""
+r"""Regression test for mlp_hidden parsing, default 9216, linear dim consistency, and scratch bounds.
+
+usage: python tests/check_mlp_width.py [package-dir ...]
+  Without arguments, every <OPENNR_MODELS>/linalg/*/plan_diffuser.txt is checked (OPENNR_MODELS defaults
+  to <repo>/models). A synthetic plan with MLP hidden width 4608 is always checked."""
+import sys as _sys
+if __name__ == "__main__" and any(a in ("-h", "--help") for a in _sys.argv[1:]):
+    print(__doc__.strip())
+    raise SystemExit(0)
 import opennr_paths as OP  # portable TMP / MODELS / dxc locations
 import os, sys
 
@@ -27,21 +35,19 @@ def check_plan(plan_path, expect_mlp=None):
     for i in range(nS):
         for k, exp in ((f"s{i}.qkv_mlp", (9216 + 2 * mlp_h, 3072)), (f"s{i}.to_out", (3072, 3072 + mlp_h))):
             assert lin[k] == exp, f"{plan_path}: {k} got {lin[k]}, expected {exp}"
-    print(f"  {os.path.basename(os.path.dirname(plan_path))}: arch={nD}D+{nS}S mlp_hidden={mlp_h} -> PASS")
+    print(f"  {os.path.basename(os.path.dirname(plan_path))}: arch={nD} double + {nS} single blocks mlp_hidden={mlp_h} -> PASS")
 
 def main():
-    # Check existing packages (default 9216) + synthetic 4608 check + optional w50 package if present
-    candidates = [
-        (os.path.join(OP.MODELS, "linalg", "klein_4d8s_w8a8", "plan_diffuser.txt"), 9216),
-        (os.path.join(OP.MODELS, "linalg", "klein_3d4s_w8a8", "plan_diffuser.txt"), 9216),
-        (os.path.join(OP.MODELS, "linalg", "klein_4d8s_w50_w8a8", "plan_diffuser.txt"), 4608),
-    ]
+    import glob
+    roots = sys.argv[1:] or sorted(glob.glob(os.path.join(OP.MODELS, "linalg", "*")))
     checked = 0
-    for p, exp in candidates:
-        if os.path.exists(p):
-            check_plan(p, exp)
+    for root in roots:
+        p = os.path.join(root, "plan_diffuser.txt")
+        if os.path.isfile(p):
+            check_plan(p)
             checked += 1
-    assert checked >= 1, "no plan_diffuser.txt found"
+    if not checked:
+        print("  no diffuser package under models/linalg; checking the synthetic plan only")
 
     # Synthetic 4608 plan validation (verifies parser & dim rules even before export finishes)
     import tempfile

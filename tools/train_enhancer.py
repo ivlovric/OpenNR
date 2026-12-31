@@ -19,7 +19,7 @@ Checkpoint format (same as the released OpenNR Enhancer v1 .pt):
   {"net": state_dict, "cfg": {...}, "step": int, ...}
   state_dict keys are "base.<layer>" for the U-Net and "vox_rgb_gate.<n>" for the bounce gate.
 
-Runtime export (.linalg package, drop-in for models/ without recompiling OpenNR.dll):
+Runtime export (.linalg package, placed in models/ without recompiling OpenNR.dll):
   weights.bin        U-Net weights in the GPU buffer layout (FP16 conv tiles, FP32 others)
   vox_rgb_gate.bin   "VRG1" header + 3,937 FP32 gate weights
   plan_linalg.txt, plan_plain.txt, io_layout.txt, cso/, cso_cs62/   copied from a template package
@@ -65,7 +65,7 @@ def zconv(ci, co, k=1):
     return c
 
 
-def _drop_path(y, p, training):
+def _stochastic_depth(y, p, training):
     if not training or p <= 0:
         return y
     keep = (torch.rand(y.shape[0], *([1] * (y.dim() - 1)), device=y.device) > p).to(y.dtype) / (1 - p)
@@ -85,7 +85,7 @@ class ResA(nn.Module):
         s.dp = dp
 
     def forward(s, x):
-        return x + _drop_path(s.b(F.gelu(s.a(x))), s.dp, s.training)
+        return x + _stochastic_depth(s.b(F.gelu(s.a(x))), s.dp, s.training)
 
 
 class ChanLN(nn.Module):
@@ -114,7 +114,7 @@ class ConvNeXt(nn.Module):
         s.dp = dp
 
     def forward(s, x):
-        return x + _drop_path(s.p2(F.gelu(s.p1(s.ln(s.dw(x))))), s.dp, s.training)
+        return x + _stochastic_depth(s.p2(F.gelu(s.p1(s.ln(s.dw(x))))), s.dp, s.training)
 
 
 def depth_normals_s(z, scale=600.0):
@@ -482,7 +482,7 @@ def pack_weights(sd):
     w = sd["base.E0.0.0.weight"].detach().float()
     if w.shape[1] != 16:
         raise SystemExit(f"unexpected stem input channels {w.shape[1]} (expected 16)")
-    # drop the albedo (3) + albedo flag (1) lanes, which are always zero in the plugin
+    # remove the albedo (3) + albedo flag (1) lanes, which are always zero in the plugin
     w00 = torch.cat([w[:, :9], w[:, 13:]], 1).numpy()
     conv([w00], cw("base.E0.0.0")[1])
     C("E0.1.0")

@@ -1,7 +1,12 @@
 . (Join-Path $PSScriptRoot 'opennr_tmp.ps1')
 $ErrorActionPreference = 'Continue'
-# Regression runner: enc-fast end-to-end bit-identity (see check_encfast_bitid.py). Builds the game-path harness from the
-# current src/diffuser_engine.h into $OpenNRTmp\encfast_bitid and runs 4D+8S full_vae and 3D+4S compact VAE at 960x540 mode 2.
+# Regression runner: fast encoder convolution end-to-end bit-identity (see check_encfast_bitid.py).
+# Builds the game-path harness from the current src/diffuser_engine.h into $OpenNRTmp\encfast_bitid and runs a
+# full-VAE Diffuser package and a compact-VAE Diffuser package at 960x540 mode 2. Uses the GPU.
+# Usage: powershell -File tests/run_encfast_bitid.ps1
+#   OPENNR_ENCFAST_FULLVAE_PKG     full-VAE Diffuser package folder (required)
+#   OPENNR_ENCFAST_COMPACTVAE_PKG  compact-VAE Diffuser package folder (required)
+# Aborts if a game is running.
 $env:TEMP = $OpenNRTmp; $env:TMP = $OpenNRTmp
 $games = Get-Process | Where-Object { $_.ProcessName -match 'Hellblade|Prey|Cyberpunk|AmidEvil|BrightMemory|requiem' }
 if ($games) { "GAME RUNNING - abort"; exit 2 }
@@ -14,7 +19,8 @@ if (-not (Test-Path "$out\game_path.exe")) { "harness build failed"; exit 1 }
 Push-Location $out
 Remove-Item Env:OPENNR_DIFFUSER_LEGACY_XMX, Env:OPENNR_DIFFUSER_NO_ENCFAST, Env:OPENNR_DIFFUSER_ENCFAST_DEC -ErrorAction SilentlyContinue
 $env:OPENNR_DIFFUSER_ENCFAST_LOG = '1'
-foreach ($m in @(@('4d8s_fullvae', (Join-Path $OpenNRRepo 'models\linalg\klein_4d8s_w8a8\')), @('3d4s_compactvae', (Join-Path $OpenNRRepo 'models\linalg\klein_3d4s_' + (-join [char[]]@(118, 97, 101, 104, 97, 108, 102)) + '_w8a8\')))) {
+if (-not $env:OPENNR_ENCFAST_FULLVAE_PKG -or -not $env:OPENNR_ENCFAST_COMPACTVAE_PKG) { 'Set OPENNR_ENCFAST_FULLVAE_PKG and OPENNR_ENCFAST_COMPACTVAE_PKG to Diffuser package folders'; exit 2 }
+foreach ($m in @(@('fullvae', $env:OPENNR_ENCFAST_FULLVAE_PKG), @('compactvae', $env:OPENNR_ENCFAST_COMPACTVAE_PKG))) {
   $env:OPENNR_DIFF_PKG = $m[1]
   foreach ($d in 0, 1) {
     $tag = if ($d) { 'd' } else { 'f' }

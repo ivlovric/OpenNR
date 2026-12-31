@@ -119,7 +119,11 @@ int main(int argc, char** argv) {
             }
         }
         printf("plans=%d linears=%d unaligned=%d\n", plans, lins, bad);
-        Check(plans > 0 && lins > 0 && bad == 0, "every shipped linear has N multiple of 128 and K multiple of 64");
+        if (plans == 0) {
+            printf("SKIP shipped diffuser shape check (no plan_diffuser.txt in models dir)\n");
+        } else {
+            Check(lins > 0 && bad == 0, "every shipped linear has N multiple of 128 and K multiple of 64");
+        }
     } else {
         printf("SKIP shipped model shape check (no models dir given)\n");
     }

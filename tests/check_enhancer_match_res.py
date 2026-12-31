@@ -1,6 +1,10 @@
 """Regression [matchres 2026-12-28]: Match Input (1:1) and sigma=1.5 high-pass must hold
 across aspect ratios, pre/post upscaler, native 1080p/1440p/4K and Dynamic Resolution,
 with no edge halo from zero padding, no clipping regression, and no per-frame realloc."""
+import sys as _sys
+if __name__ == "__main__" and any(a in ("-h", "--help") for a in _sys.argv[1:]):
+    print(__doc__.strip())
+    raise SystemExit(0)
 import math
 import os
 import re

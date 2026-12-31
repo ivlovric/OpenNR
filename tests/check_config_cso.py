@@ -1,4 +1,8 @@
 """Regression: required diffuser .cso presence (including d256 for the compact VAE encoder) + config/hotkey sanity."""
+import sys as _sys
+if __name__ == "__main__" and any(a in ("-h", "--help") for a in _sys.argv[1:]):
+    print(__doc__.strip())
+    raise SystemExit(0)
 import opennr_paths as OP  # portable TMP / MODELS / dxc locations
 import glob, os, re, sys
 PKGS = sys.argv[1:] or sorted(d for d in glob.glob(os.path.join(OP.MODELS, "linalg", "*")) if os.path.isfile(os.path.join(d, "plan_diffuser.txt")))
@@ -70,12 +74,12 @@ for p in PKGS:
     ok &= lin_ok
     print(f"aux_scales {os.path.basename(p)}: overlaps={ov} bad_vals={bad_val} -> {'PASS' if lin_ok else 'FAIL'}")
 
-# Model discovery and display names: fixtures always run; OPENNR_DROP selects a built or packaged drop.
+# Model discovery and display names: fixtures always run; OPENNR_PACKAGE selects a built or packaged release.
 import subprocess
 if os.environ.get("OPENNR_SKIP_DISCOVERY") != "1":
     cmd = [sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "check_model_discovery.py")]
-    if os.environ.get("OPENNR_DROP"):
-        cmd.append(os.environ["OPENNR_DROP"])
+    if os.environ.get("OPENNR_PACKAGE"):
+        cmd.append(os.environ["OPENNR_PACKAGE"])
     disc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
     print(disc.stdout, end="")
     ok &= (disc.returncode == 0)

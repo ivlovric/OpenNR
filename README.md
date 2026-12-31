@@ -2,11 +2,32 @@
 
 # OpenNR
 
-[![Version](https://img.shields.io/badge/Version-v1-blue)](https://github.com/ivlovric/OpenNR/releases) [![Build](https://img.shields.io/badge/Build-2026--12--31-informational)](https://github.com/ivlovric/OpenNR/releases) [![License: MIT](https://img.shields.io/badge/License-MIT-green)](LICENSE) [![Hugging Face Model](https://img.shields.io/badge/Hugging%20Face-Model-FFD21E?logo=huggingface&logoColor=black)](https://huggingface.co/Ivlovric/OpenNR) [![Platform](https://img.shields.io/badge/Platform-DirectX%2012%20%2F%20Windows-lightgrey)](#gpu--driver-requirements)
+[![Website](https://img.shields.io/badge/Website-opennr.dev-0A7EA4)](https://opennr.dev) [![Version](https://img.shields.io/badge/Version-v1-blue)](https://github.com/ivlovric/OpenNR/releases) [![Build](https://img.shields.io/badge/Build-2026--12--31-informational)](https://github.com/ivlovric/OpenNR/releases) [![License: MIT](https://img.shields.io/badge/License-MIT-green)](LICENSE) [![Hugging Face Model](https://img.shields.io/badge/Hugging%20Face-Model-FFD21E?logo=huggingface&logoColor=black)](https://huggingface.co/Ivlovric/OpenNR) [![Platform](https://img.shields.io/badge/Platform-DirectX%2012%20%2F%20Windows-lightgrey)](#gpu--driver-requirements)
 
 **OpenNR** is an open, pure DirectX 12 HLSL real-time neural rendering plugin for PC games. It runs neural enhancers, 1-step neural diffusers, and ray-reconstruction denoisers directly inside a game's DX12 command stream using Shader Model 6.10 LinAlg Matrix (`dx::linalg`) with an automatic `cs_6_2` HLSL fallback—with zero vendor runtime dependencies (no TensorRT, OpenVINO, or ROCm DLLs required).
 
-**Models:** Download **OpenNR Diffuser (2D+0S Fast Focal) v1** and its styles from [Hugging Face](https://huggingface.co/Ivlovric/OpenNR).
+**Models:** Download OpenNR models and styles from [Hugging Face](https://huggingface.co/Ivlovric/OpenNR).
+
+## Before and after
+
+| Game input | OpenNR Enhancer |
+|---|---|
+| <img src="assets/readme/enhancer_cp_before.jpg" alt="Cyberpunk 2077 game input" width="480"> | <img src="assets/readme/enhancer_cp_after.jpg" alt="Cyberpunk 2077 with OpenNR Enhancer" width="480"> |
+
+Cyberpunk 2077: the game frame, and the same frame with OpenNR Enhancer.
+
+| Game input | OpenNR Diffuser |
+|---|---|
+| <img src="assets/readme/diffuser_re9_before.jpg" alt="Resident Evil Requiem Demo game input" width="480"> | <img src="assets/readme/diffuser_re9_after.jpg" alt="Resident Evil Requiem Demo with OpenNR Diffuser" width="480"> |
+
+Resident Evil Requiem Demo: the game frame, and the same frame with OpenNR Diffuser.
+
+## Custom styles
+
+A `.kstyle` file gives the Diffuser your own custom style. Anyone can create a custom `.kstyle` from their own text prompt, drop it into the model's `styles` folder, and pick it in the **Diffuser style** menu.
+The six included styles (Game faithful, Realistic, Cinematic noir, Golden hour, Anime cel, Neon Cyberpunk) are just examples.
+See [Creating Custom Diffuser Styles](docs/creating_styles.md) and `tools/make_kstyle.py` (`python tools/make_kstyle.py --help`).
+
 
 ## Models & Features
 
@@ -37,8 +58,7 @@ OpenNR runs on any DirectX 12 GPU via its `cs_6_2` HLSL fallback, and automatica
 
 ## Model Downloads
 
-- **OpenNR Enhancer v1** packages are distributed via **GitHub Releases**.
-- **OpenNR Diffuser (2D+0S Fast Focal) v1** and its styles (including `styles/game_faithful.kstyle`) are available from [Hugging Face](https://huggingface.co/Ivlovric/OpenNR).
+Download OpenNR models and styles from [Hugging Face](https://huggingface.co/Ivlovric/OpenNR).
 
 Place `.linalg` descriptors in `models/public/` and their corresponding package folders in `models/linalg/<package>/`.
 
@@ -69,6 +89,7 @@ Run CPU-only pre-build regression tests in `tests/` before deploying a new `Open
 - [Enhancer Training and Fine-Tuning](docs/training_enhancer.md) - train or fine-tune OpenNR Enhancer and export a .linalg package for models/.
 - [Denoiser Training Recipe](docs/training_denoiser.md) - train or fine-tune OpenNR Denoiser and export external .kpcn weights for models/denoiser/.
 - [Creating Custom Diffuser Styles](docs/creating_styles.md) - generate your own .kstyle presets from a text prompt with tools/make_kstyle.py (CPU only, no retraining).
+- [OpenNR_Bench](bench/README.md) - standalone DirectX 12 benchmark of the OpenNR network building blocks; run it with no arguments on any GPU and submit the report.
 
 ## License & Attributions
 

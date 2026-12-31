@@ -17,6 +17,10 @@ Fails if any checked binary imports MSVCP140*, VCRUNTIME140*, MSVCR*, CONCRT*, o
 ucrtbase.dll is reported; it fails unless --allow-ucrtbase is given.
 Also checks that CMakeLists.txt still requests the static runtime.
 """
+import sys as _sys
+if __name__ == "__main__" and any(a in ("-h", "--help") for a in _sys.argv[1:]):
+    print(__doc__.strip())
+    raise SystemExit(0)
 import os
 import struct
 import sys

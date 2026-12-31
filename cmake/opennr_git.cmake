@@ -1,4 +1,4 @@
-# [ver 2026-12-24] writes OUT with the short git hash of SRC; rewrites only when the hash changed (no needless rebuilds)
+# Build helper, called by CMakeLists.txt: writes OUT with the short git hash of SRC; rewrites only when the hash changed (no needless rebuilds).
 set(hash "nogit")
 execute_process(COMMAND "${GIT}" -C "${SRC}" rev-parse --short HEAD OUTPUT_VARIABLE h OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET RESULT_VARIABLE rc)
 if(rc EQUAL 0 AND h)

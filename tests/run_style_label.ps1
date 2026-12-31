@@ -1,4 +1,5 @@
 . (Join-Path $PSScriptRoot 'opennr_tmp.ps1')
+# Usage: powershell -File tests\run_style_label.ps1
 $ErrorActionPreference = 'Continue'
 # Regression [stylelabel]: CPU-only. Builds tests/style_label_test.cpp against src/diffuser_style_label.h.
 $env:TEMP = $OpenNRTmp; $env:TMP = $OpenNRTmp

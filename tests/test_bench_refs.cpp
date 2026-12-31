@@ -1,7 +1,7 @@
 #include <cmath>
 #include <cstdio>
 #include <vector>
-#include "../tools/opennr_bench/bench_refs.h"
+#include "../bench/bench_refs.h"
 
 using namespace opennr_refs;
 static int fails = 0;

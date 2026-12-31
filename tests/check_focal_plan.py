@@ -1,4 +1,8 @@
 r"""Regression test: verify C++ BuildFocalPlan matches window_attn.py::focal_plan across all 6 presets."""
+import sys as _sys
+if __name__ == "__main__" and any(a in ("-h", "--help") for a in _sys.argv[1:]):
+    print(__doc__.strip())
+    raise SystemExit(0)
 import math, os, subprocess, sys
 sys.path.insert(0, os.environ.get("OPENNR_FOCAL_REF_DIR") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "focal_ref"))
 import window_attn as WA

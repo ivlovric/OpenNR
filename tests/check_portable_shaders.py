@@ -1,3 +1,11 @@
+"""check_portable_shaders.py - Regression (CPU/static): the portable SM 6.10 shaders exist, are built by
+scripts/build/build_diffuser_shaders.bat, and the plugin and OpenNR_Bench select them the same way.
+
+usage: python tests/check_portable_shaders.py"""
+import sys as _sys
+if __name__ == "__main__" and any(a in ("-h", "--help") for a in _sys.argv[1:]):
+    print(__doc__.strip())
+    raise SystemExit(0)
 import pathlib, subprocess, sys, re
 
 repo = pathlib.Path(__file__).resolve().parent.parent
@@ -53,7 +61,7 @@ if plan_m16.exists():
         check("-2147483636" not in dis, f"enhancer {sample}: no obsolete negative DXIL opcode")
 
 # 3. Check OpenNR_Bench.cpp regression fixes
-bench_cpp = (repo / "tools" / "opennr_bench" / "opennr_bench.cpp").read_text(encoding="utf-8")
+bench_cpp = (repo / "bench" / "opennr_bench.cpp").read_text(encoding="utf-8")
 check("if (useSm610)" in bench_cpp, "opennr_bench.cpp RunConv uses if (useSm610) instead of if (s.sm610)")
 check("vBuf=4, oBuf=4" not in bench_cpp and "RunAttnFp16" in bench_cpp, "opennr_bench.cpp RunAttnFp16 present")
 check("--portable" in bench_cpp, "opennr_bench.cpp supports --portable flag")

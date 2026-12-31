@@ -3,6 +3,10 @@ Builds tests/conv_bench.cpp + kernels (tests/build_conv_bench.bat), runs all enc
 '64x16: bitdiff 0' and 'sameB: bitdiff 0' on every shape. INT8 is informational only (not shipped).
 Usage: python tests/check_conv_bench_fp16.py
 """
+import sys as _sys
+if __name__ == "__main__" and any(a in ("-h", "--help") for a in _sys.argv[1:]):
+    print(__doc__.strip())
+    raise SystemExit(0)
 import os, re, subprocess, sys
 import opennr_paths as OP  # portable TMP / MODELS / dxc locations
 repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

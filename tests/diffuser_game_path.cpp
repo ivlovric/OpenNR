@@ -1,4 +1,4 @@
-// reproduce the live game diffuser path offline (SnapshotInputs + RunChunked, srcW x srcH != net res, delta / full RGB)
+// Offline harness: reproduce the live game diffuser path (SnapshotInputs + RunChunked, srcW x srcH != net res, delta / full RGB)
 #include "diffuser_engine.h"
 #include <cstdlib>
 #include <chrono>
@@ -22,7 +22,7 @@ int main(int argc, char** argv) {
     std::string outPath = argc > 4 ? argv[4] : "game_path_out.f32";
     bool staged = argc > 5 ? atoi(argv[5]) != 0 : false;
     int resMode = argc > 6 ? atoi(argv[6]) : 2;
-    std::string pkgDir = getenv("OPENNR_DIFF_PKG") ? getenv("OPENNR_DIFF_PKG") : "models\\linalg\\klein_5d20s_1step\\";
+    std::string pkgDir = getenv("OPENNR_DIFF_PKG") ? getenv("OPENNR_DIFF_PKG") : "";
     printf("pkg %s\n", pkgDir.c_str());
     ComPtr<IDXGIFactory6> fac; CreateDXGIFactory1(IID_PPV_ARGS(&fac));
     ComPtr<IDXGIAdapter1> ad; fac->EnumAdapterByGpuPreference(0, DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE, IID_PPV_ARGS(&ad));

@@ -10,6 +10,10 @@ Checks:
      (covers experimental variants that may become AMD variants later).
 Exit code 1 on any failure. Temp output goes to <OPENNR_TMP>\\amd_slm32_test.
 """
+import sys as _sys
+if __name__ == "__main__" and any(a in ("-h", "--help") for a in _sys.argv[1:]):
+    print(__doc__.strip())
+    raise SystemExit(0)
 import opennr_paths as OP  # portable TMP / MODELS / dxc locations
 import os, re, subprocess, sys, tempfile
 

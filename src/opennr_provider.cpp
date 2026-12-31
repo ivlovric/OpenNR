@@ -32,6 +32,7 @@
 #include <set>
 #include <filesystem>
 #include <algorithm>
+#include <iterator>
 #include <cmath>
 #include <chrono>
 #include <cstdio>
@@ -168,6 +169,87 @@ struct ModelFile { std::string net; int w, h; std::wstring path; bool priv; bool
 static std::vector<ModelFile> g_models;
 static std::vector<std::string> g_netNames;          // unique, in order
 static std::wstring g_privDir;
+// Resolution of a .linalg model comes from the package metadata, not from the file name.
+// Diffuser packages store W and H in manifest.json inside the plan directory.
+// Enhancer packages store "size W H" in io_layout.txt.
+// Older descriptors and .onnx files may still end in _<W>x<H>; that suffix is used only when metadata has no size.
+static void TrimModelLine(std::string& s) {
+    if (s.size() >= 3 && (unsigned char)s[0] == 0xEF && (unsigned char)s[1] == 0xBB && (unsigned char)s[2] == 0xBF) s.erase(0, 3);
+    while (!s.empty() && (s.back() == '\r' || s.back() == '\n' || s.back() == ' ' || s.back() == '\t')) s.pop_back();
+    size_t i = 0;
+    while (i < s.size() && (s[i] == ' ' || s[i] == '\t')) i++;
+    if (i) s.erase(0, i);
+}
+static bool ParseFilenameRes(const std::string& stem, std::string& net, int& w, int& h) {
+    auto us = stem.rfind('_');
+    if (us == std::string::npos) return false;
+    int ww = 0, hh = 0;
+    if (sscanf(stem.c_str() + us + 1, "%dx%d", &ww, &hh) != 2 || ww <= 0 || hh <= 0) return false;
+    net = stem.substr(0, us);
+    w = ww;
+    h = hh;
+    return true;
+}
+static bool JsonIntField(const std::string& j, const char* key, int& out) {
+    const std::string pat = std::string("\"") + key + "\"";
+    size_t pos = 0;
+    while ((pos = j.find(pat, pos)) != std::string::npos) {
+        const size_t after = pos + pat.size();
+        if (pos > 0) {
+            const unsigned char prev = (unsigned char)j[pos - 1];
+            if ((prev >= '0' && prev <= '9') || (prev >= 'A' && prev <= 'Z') || (prev >= 'a' && prev <= 'z') || prev == '_') { pos = after; continue; }
+        }
+        size_t k = after;
+        while (k < j.size() && (j[k] == ' ' || j[k] == '\t' || j[k] == '\r' || j[k] == '\n')) k++;
+        if (k >= j.size() || j[k] != ':') { pos = after; continue; }
+        k++;
+        while (k < j.size() && (j[k] == ' ' || j[k] == '\t' || j[k] == '\r' || j[k] == '\n')) k++;
+        int v = 0, n = 0;
+        if (sscanf(j.c_str() + k, "%d%n", &v, &n) == 1 && v > 0) { out = v; return true; }
+        pos = after;
+    }
+    return false;
+}
+static bool ReadLinalgDescriptor(const fs::path& path, std::string& plan, std::string& type, bool& isDH) {
+    std::ifstream lf(path);
+    if (!lf) return false;
+    std::string line;
+    while (std::getline(lf, line)) {
+        TrimModelLine(line);
+        if (line.empty() || line[0] == '#') continue;
+        const auto eq = line.find('=');
+        if (eq == std::string::npos) continue;
+        std::string k = line.substr(0, eq), v = line.substr(eq + 1);
+        TrimModelLine(k); TrimModelLine(v);
+        if (k == "plan") plan = v;
+        if (k == "type") type = v;
+        if (k == "type" && v == "flux2_diffuser_hist") isDH = true;
+    }
+    return true;
+}
+static bool ReadPackageSize(const fs::path& planDir, const std::string& type, int& w, int& h) {
+    std::error_code ec;
+    const fs::path man = planDir / "manifest.json";
+    const bool diffuser = type.find("diffuser") != std::string::npos;
+    if (diffuser || fs::exists(man, ec)) {
+        std::ifstream f(man, std::ios::binary);
+        if (f) {
+            std::string j((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+            int ww = 0, hh = 0;
+            if (JsonIntField(j, "W", ww) && JsonIntField(j, "H", hh)) { w = ww; h = hh; return true; }
+        }
+    }
+    std::ifstream f(planDir / "io_layout.txt");
+    if (!f) return false;
+    std::string line;
+    while (std::getline(f, line)) {
+        TrimModelLine(line);
+        int ww = 0, hh = 0;
+        if (sscanf(line.c_str(), "size %d %d", &ww, &hh) == 2 && ww > 0 && hh > 0) { w = ww; h = hh; return true; }
+    }
+    return false;
+}
+
 static void ScanModels() {
     g_models.clear(); g_netNames.clear();
     auto scan = [](const std::wstring& dir, bool priv) {
@@ -175,18 +257,24 @@ static void ScanModels() {
         if (dir.empty() || !fs::exists(dir, ec)) return;
         for (auto& e : fs::directory_iterator(dir, ec)) {
             if (e.path().extension() != L".onnx" && e.path().extension() != L".linalg") continue;   // [linalg] .linalg = LinAlg plan (OpenNR_LinAlgHost.exe)
-            std::string stem = e.path().stem().string();            // <net>_<W>x<H>
-            auto us = stem.rfind('_'); if (us == std::string::npos) continue;
-            int w = 0, h = 0; if (sscanf(stem.c_str() + us + 1, "%dx%d", &w, &h) != 2) continue;
+            std::string stem = e.path().stem().string();
+            std::string net = stem;
+            int w = 0, h = 0;
+            const bool namedRes = ParseFilenameRes(stem, net, w, h);
             bool isDH = false;
+            bool metaRes = false;
             if (e.path().extension() == L".linalg") {
-                std::ifstream lf(e.path()); std::string lline;
-                while (std::getline(lf, lline)) {
-                    while (!lline.empty() && (lline.back() == '\r' || lline.back() == '\n' || lline.back() == ' ')) lline.pop_back();
-                    if (lline == "type=flux2_diffuser_hist") { isDH = true; break; }
+                std::string plan, type;
+                ReadLinalgDescriptor(e.path(), plan, type, isDH);
+                if (!plan.empty()) {
+                    fs::path pd(plan);
+                    if (!pd.is_absolute()) pd = e.path().parent_path() / pd;
+                    int mw = 0, mh = 0;
+                    if (ReadPackageSize(pd, type, mw, mh)) { w = mw; h = mh; metaRes = true; }
                 }
             }
-            g_models.push_back({ stem.substr(0, us) + (priv ? " [local]" : ""), w, h, e.path().wstring(), priv, isDH });
+            if (!metaRes && !namedRes) continue;
+            g_models.push_back({ net + (priv ? " [local]" : ""), w, h, e.path().wstring(), priv, isDH });
         }
     };
     scan(g_dllDir + L"\\models\\public", false);
@@ -435,7 +523,7 @@ static int HostEnv() {
 }
 static std::atomic<bool> g_hostWanted{ false };
 static bool HostOn() { return HostEnv() == 1 || (HostEnv() != 0 && g_hostWanted.load()); }
-// [linalg] <net>_<W>x<H>.linalg: text manifest (plan=<dir>, onnx=<reference ONNX for the live check>) run by runtime\OpenNR_LinAlgHost.exe.
+// [linalg] <net>.linalg: text manifest (plan=<dir>, onnx=<reference ONNX for the live check>) run by runtime\OpenNR_LinAlgHost.exe.
 // LinAlg (SM 6.10) needs the Agility SDK 1.621 runtime; the game EXE does not export it, so the net runs in that helper process
 // (same protocol, shared buffers and fences as OpenNR_DmlHost.exe; lag 1 like the DML path).
 static bool IsLinalgPath(const std::wstring& p) { return fs::path(p).extension() == L".linalg"; }

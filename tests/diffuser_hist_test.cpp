@@ -1,4 +1,4 @@
-// Klein history-input temporal diffuser regression test harness (GPU)
+// History-input temporal Diffuser regression test harness (GPU)
 // Subcommands:
 //   seq         <pkgDir> <resMode> <srcW> <srcH> <nFrames> <inDir> <outDir> [delta=0]
 //   reset_check <pkgDir>

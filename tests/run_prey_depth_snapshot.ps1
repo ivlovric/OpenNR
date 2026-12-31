@@ -1,4 +1,5 @@
 . (Join-Path $PSScriptRoot 'opennr_tmp.ps1')
+# Usage: powershell -File tests\run_prey_depth_snapshot.ps1
 $ErrorActionPreference = 'Continue'
 # Regression [prey-depth-snapshot]: CPU-only. Builds tests/prey_depth_snapshot_test.cpp against
 # src/standalone/depth_snapshot_policy.h and checks that a second depth clear with no draws in between

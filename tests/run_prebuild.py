@@ -19,7 +19,7 @@ def main():
  a=ap.parse_args()
  tmp=pathlib.Path(OP.TMP); tmp.mkdir(parents=True,exist_ok=True)
  env=os.environ.copy(); env["OPENNR_TMP"]=str(tmp); env["TEMP"]=env["TMP"]=str(tmp)
- if a.package: env["OPENNR_DROP"]=a.package
+ if a.package: env["OPENNR_PACKAGE"]=a.package
  py=sys.executable
  ps=["powershell","-NoProfile","-NonInteractive","-ExecutionPolicy","Bypass","-File"]
  tests=[

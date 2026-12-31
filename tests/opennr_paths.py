@@ -4,6 +4,10 @@ OPENNR_TMP     scratch directory (default <repo>/tmp, which is gitignored)
 OPENNR_MODELS  directory holding exported model packages (default <repo>/models)
 DXC            dxc.exe (default: PATH, then the newest installed Windows SDK)
 """
+import sys as _sys
+if __name__ == "__main__" and any(a in ("-h", "--help") for a in _sys.argv[1:]):
+    print(__doc__.strip())
+    raise SystemExit(0)
 import glob
 import os
 import shutil

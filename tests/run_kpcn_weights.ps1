@@ -1,4 +1,5 @@
 . (Join-Path $PSScriptRoot 'opennr_tmp.ps1')
+# Usage: powershell -File tests\run_kpcn_weights.ps1
 $ErrorActionPreference = 'Continue'
 # Regression [kpcn-ext]: CPU-only. Builds tests/kpcn_weights_test.cpp against src/kpcn_weights.h and checks
 # the shipped models/denoiser/opennr_kpcn_v1.kpcn, header validation, selection and built-in fallback.

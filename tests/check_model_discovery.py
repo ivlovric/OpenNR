@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
-"""Regression [model discovery]: every .linalg descriptor in a built or packaged drop
+"""Regression [model discovery]: every .linalg descriptor in a built or packaged release
 must be discovered by ScanModels, point to an existing plan directory, and have a
 unique, correct display name.
 
-usage: python tests/check_model_discovery.py [drop-dir-or-zip ...]
-       Add --combine to check several drops as installed together.
+usage: python tests/check_model_discovery.py [package-dir-or-zip ...]
+       Add --combine to check several packages as installed together.
 """
+import sys as _sys
+if __name__ == "__main__" and any(a in ("-h", "--help") for a in _sys.argv[1:]):
+    print(__doc__.strip())
+    raise SystemExit(0)
 import os, pathlib, posixpath, re, shutil, subprocess, sys, tempfile, zipfile
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -28,8 +32,9 @@ FAILS = []
 
 def build_harness(work):
     src = (REPO / "src" / "opennr_provider.cpp").read_text(encoding="utf-8-sig")
-    start = src.index("static void ScanModels() {")
-    brace = src.index("{", start)
+    start = src.index("// Resolution of a .linalg model comes from the package metadata")
+    scan = src.index("static void ScanModels() {", start)
+    brace = src.index("{", scan)
     depth = 0
     end = None
     # ScanModels contains no braces inside strings; find its matching closing brace.
@@ -64,11 +69,12 @@ def normalize(base, rel):
         return None
     return posixpath.normpath(posixpath.join(base, rel))
 
-class Drop:
+class Package:
     """Metadata-only view: ZIP contents other than descriptors are never extracted."""
     def __init__(self):
         self.descriptors = {}
         self.dirs = set()
+        self.files = {}
 
     def add_file(self, name, read):
         name = name.replace("\\", "/")
@@ -76,8 +82,11 @@ class Drop:
         while parent:
             self.dirs.add(parent)
             parent = posixpath.dirname(parent)
-        if name.lower().endswith(".linalg"):
+        low = name.lower()
+        if low.endswith(".linalg"):
             self.descriptors[name] = read().decode("utf-8-sig", errors="replace")
+        elif low.endswith("manifest.json") or low.endswith("io_layout.txt"):
+            self.files[name] = read()
 
     def load(self, path):
         path = pathlib.Path(path)
@@ -89,15 +98,15 @@ class Drop:
                     else:
                         self.add_file(info.filename, lambda info=info: z.read(info))
         elif path.is_dir():
-            # Accept either the ffx root or a parent containing several drop layouts.
+            # Accept either the ffx root or a parent containing several package layouts.
             for d, dirs, files in os.walk(path):
                 self.dirs.add(pathlib.Path(d).relative_to(path).as_posix())
                 for f in files:
                     p = pathlib.Path(d) / f
-                    if f.lower().endswith(".linalg"):
+                    if f.lower().endswith(".linalg") or f.lower() in ("manifest.json", "io_layout.txt"):
                         self.add_file(p.relative_to(path).as_posix(), p.read_bytes)
         else:
-            raise RuntimeError(f"drop not found: {path}")
+            raise RuntimeError(f"package not found: {path}")
         return self
 
 def expected_name(net, text):
@@ -108,9 +117,8 @@ def expected_name(net, text):
     if not depth:
         return None
     arch = f"{depth.group(1)}D+{depth.group(2)}S"
-    if "taef2skip" in toks:
-        focal = " Focal" if "focal" in toks else ""
-        return f"OpenNR Diffuser ({arch} Fast{focal}) v1"
+    if "taef2skip" in toks or "taef2" in toks:
+        return f"OpenNR Diffuser ({arch} Fast) v1"
     width = next((t for t in toks if re.fullmatch(r"w\d+", t)), "")
     return f"OpenNR Diffuser ({arch}{' ' + width if width else ''}) v1"
 
@@ -124,11 +132,11 @@ def plan_of(text):
             plan = v
     return plan
 
-def check(exe, work, label, drop, quiet=False):
+def check(exe, work, label, package, quiet=False):
     errors = []
     out = []
     groups = {}
-    for name in sorted(drop.descriptors):
+    for name in sorted(package.descriptors):
         parent = posixpath.dirname(name)
         # The provider scans ffx/models/public. DLSS-D denoiser manifests beside
         # OpenNR_dlssd.dll are loaded separately and are not ScanModels descriptors.
@@ -144,7 +152,21 @@ def check(exe, work, label, drop, quiet=False):
         pub = root / "models" / "public"
         pub.mkdir(parents=True)
         for n in names:
-            (pub / posixpath.basename(n)).write_text(drop.descriptors[n], encoding="utf-8")
+            (pub / posixpath.basename(n)).write_text(package.descriptors[n], encoding="utf-8")
+            plan = plan_of(package.descriptors[n])
+            target = normalize(parent, plan) if plan else None
+            if not target:
+                continue
+            for meta in ("manifest.json", "io_layout.txt"):
+                src_name = target.rstrip("/") + "/" + meta
+                blob = package.files.get(src_name)
+                if blob is None:
+                    continue
+                rel = target.replace(chr(92), "/")
+                mi = rel.find("models/")
+                dest = (root / rel[mi:] / meta) if mi >= 0 else (root / rel / meta)
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes(blob)
         r = subprocess.run([str(exe)], input=str(root) + "\n", stdout=subprocess.PIPE,
                            stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
         if r.returncode:
@@ -154,35 +176,38 @@ def check(exe, work, label, drop, quiet=False):
             if line == "#scans done":
                 break
             parts = line.split("\t")
-            if len(parts) == 3:
-                found[parts[0]] = (parts[1], parts[2])
+            if len(parts) >= 3:
+                w = int(parts[3]) if len(parts) > 3 else 0
+                h = int(parts[4]) if len(parts) > 4 else 0
+                found[parts[0]] = (parts[1], parts[2], w, h)
         seen = {}
         for n in names:
             count += 1
             fn = posixpath.basename(n)
             stem = pathlib.PurePosixPath(fn).stem
             local = []
-            m = re.search(r"_(\d+)x(\d+)$", stem)
-            if not m or int(m.group(1)) <= 0 or int(m.group(2)) <= 0 or pathlib.PurePosixPath(fn).suffix != ".linalg":
-                local.append("descriptor stem must end in _<W>x<H>")
+            if pathlib.PurePosixPath(fn).suffix.lower() != ".linalg":
+                local.append("descriptor must be a .linalg file")
             if parent.split("/")[-2:] != ["models", "public"]:
                 local.append("descriptor is not in models/public")
-            plan = plan_of(drop.descriptors[n])
+            plan = plan_of(package.descriptors[n])
             target = normalize(parent, plan) if plan else None
-            if not target or target not in drop.dirs:
+            if not target or target not in package.dirs:
                 local.append(f"plan directory missing: {plan or '<no plan>'}")
             if fn not in found:
                 local.append("ScanModels does not discover this descriptor")
                 shown = "<not discovered>"
             else:
-                net, shown = found[fn]
-                exp = expected_name(net, drop.descriptors[n])
+                net, shown, got_w, got_h = found[fn]
+                if got_w <= 0 or got_h <= 0:
+                    local.append(f"discovered size {got_w}x{got_h} is not positive")
+                exp = expected_name(net, package.descriptors[n])
                 if not shown:
                     local.append("empty display name")
                 if exp is not None and shown != exp:
                     local.append(f"display name {shown!r}, expected {exp!r}")
-                if "diffuser" in net.lower() and "focal" in net.lower().split("_") and "Focal" not in shown:
-                    local.append(f"focal model has non-focal display name {shown!r}")
+                if "Focal" in shown:
+                    local.append(f"display name {shown!r} presents focal as a separate variant")
                 prev = seen.get(shown)
                 if prev and prev[0] != net:
                     local.append(f"duplicate display name {shown!r} (also {prev[1]})")
@@ -203,16 +228,25 @@ def fixture(work, label, models):
     root = work / label
     pub = root / "OptiScaler" / "custom" / "OpenNR" / "ffx" / "models" / "public"
     pub.mkdir(parents=True)
-    for fn, plan, exists in models:
+    for item in models:
+        fn, plan, exists = item[:3]
+        meta = item[3] if len(item) > 3 else None
         (pub / fn).write_text(descriptor(plan), encoding="utf-8")
         if exists:
-            (pub.parent / "linalg" / plan).mkdir(parents=True, exist_ok=True)
-    return Drop().load(root)
+            plan_dir = pub.parent / "linalg" / plan
+            plan_dir.mkdir(parents=True, exist_ok=True)
+            if meta == "manifest":
+                (plan_dir / "manifest.json").write_text('{\n "W": 1920,\n "H": 1080\n}\n', encoding="utf-8")
+            elif meta == "manifest720":
+                (plan_dir / "manifest.json").write_text('{\n "W": 1280,\n "H": 720\n}\n', encoding="utf-8")
+            elif meta == "io":
+                (plan_dir / "io_layout.txt").write_text("size 1920 1080\nvoxc 9\n", encoding="utf-8")
+    return Package().load(root)
 
 def main():
     args = sys.argv[1:]
-    if not args and os.environ.get("OPENNR_DROP"):
-        args = [os.environ["OPENNR_DROP"]]
+    if not args and os.environ.get("OPENNR_PACKAGE"):
+        args = [os.environ["OPENNR_PACKAGE"]]
     combine = "--combine" in args
     targets = [a for a in args if a != "--combine"]
     TMP.mkdir(parents=True, exist_ok=True)
@@ -221,17 +255,54 @@ def main():
         exe = build_harness(work)
 
         good = fixture(work, "fixture", [
-            (NORMAL + "_1920x1080.linalg", "normal_2d0s", True),
             (FOCAL + "_1920x1080.linalg", "2d0s_fast_focal", True),
-            (FOCAL + "_1280x720.linalg", "2d0s_fast_focal", True),
             ("opennr_diffuser_3d5s_taef2skip_1step_linalg_1920x1080.linalg", "normal_3d5s", True),
         ])
-        FAILS.extend(check(exe, work, "fixture: normal and focal 2D+0S Fast", good))
+        FAILS.extend(check(exe, work, "fixture: older names with _<W>x<H>", good))
+
+        clean = fixture(work, "clean_names", [
+            ("opennr_diffuser_2d0s_taef2_focal.linalg", "opennr_diffuser_2d0s_taef2_focal", True, "manifest"),
+            ("opennr_enhancer_v1.linalg", "enhancer_v1", True, "io"),
+        ])
+        FAILS.extend(check(exe, work, "fixture: clean names read size from package metadata", clean))
+
+        legacy_meta = fixture(work, "legacy_meta", [
+            (FOCAL + "_1280x720.linalg", "old_focal_meta", True, "manifest"),
+        ])
+        FAILS.extend(check(exe, work, "fixture: older suffix does not override metadata size", legacy_meta))
+        # The harness reports the size ScanModels stored. Clean names must use metadata, and an
+        # older _<W>x<H> suffix must not override manifest W/H.
+        def scan_sizes(root):
+            rr = subprocess.run([str(exe)], input=str(root) + chr(10), stdout=subprocess.PIPE,
+                               stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
+            sizes, nets = {}, {}
+            for line in rr.stdout.splitlines():
+                if line == "#scans done":
+                    break
+                parts = line.split("	")
+                if len(parts) >= 5:
+                    sizes[parts[0]] = (int(parts[3]), int(parts[4]))
+                    nets[parts[0]] = parts[1]
+            return sizes, nets
+        clean_sizes, clean_nets = scan_sizes(work / "scan_fixture__clean_names_read_size_from_package_metadata_0")
+        legacy_sizes, legacy_nets = scan_sizes(work / "scan_fixture__older_suffix_does_not_override_metadata_size_0")
+        checks = [
+            (clean_sizes, clean_nets, "opennr_diffuser_2d0s_taef2_focal.linalg", (1920, 1080), "opennr_diffuser_2d0s_taef2_focal"),
+            (clean_sizes, clean_nets, "opennr_enhancer_v1.linalg", (1920, 1080), "opennr_enhancer_v1"),
+            (legacy_sizes, legacy_nets, FOCAL + "_1280x720.linalg", (1920, 1080), FOCAL),
+        ]
+        size_fail = False
+        for sizes, nets, fn, wh, net in checks:
+            if sizes.get(fn) != wh or nets.get(fn) != net:
+                size_fail = True
+                FAILS.append(f"{fn}: size/net {sizes.get(fn)} / {nets.get(fn)!r}, expected {wh} / {net!r}")
+        print("== metadata size checks:", "FAIL" if size_fail else "PASS")
 
         cases = [
             (NORMAL, "OpenNR Diffuser (2D+0S Fast) v1"),
-            (FOCAL, "OpenNR Diffuser (2D+0S Fast Focal) v1"),
-            (FOCAL + " [local]", "OpenNR Diffuser (2D+0S Fast Focal) v1 [local]"),
+            (FOCAL, "OpenNR Diffuser (2D+0S Fast) v1"),
+            (FOCAL + " [local]", "OpenNR Diffuser (2D+0S Fast) v1 [local]"),
+            ("opennr_diffuser_2d0s_taef2_focal", "OpenNR Diffuser (2D+0S Fast) v1"),
             ("opennr_diffuser_3d5s_taef2skip_1step_linalg", "OpenNR Diffuser (3D+5S Fast) v1"),
             ("klein_diffuser_5d20s_w50", "OpenNR Diffuser (5D+20S w50) v1"),
             ("klein_diffuser_4d8s", "OpenNR Diffuser (4D+8S) v1"),
@@ -253,7 +324,7 @@ def main():
         print(f"== display-name cases: {len(cases)}")
 
         for label, models, needle in [
-            ("old_name", [("opennr_diffuser_2d0s_fast_focal.linalg", "2d0s_fast_focal", True)], "ScanModels does not discover"),
+            ("clean_without_metadata", [("opennr_diffuser_2d0s_taef2_focal.linalg", "opennr_diffuser_2d0s_taef2_focal", True)], "ScanModels does not discover"),
             ("missing_plan", [(FOCAL + "_1920x1080.linalg", "missing", False)], "plan directory missing"),
             ("duplicate", [
                 (NORMAL + "_1920x1080.linalg", "a", True),
@@ -267,15 +338,16 @@ def main():
                 FAILS.append(f"negative case {label} was not rejected as expected")
 
         if combine and targets:
-            merged = Drop()
+            merged = Package()
             for t in targets:
-                d = Drop().load(t)
+                d = Package().load(t)
                 merged.descriptors.update(d.descriptors)
                 merged.dirs.update(d.dirs)
-            FAILS.extend(check(exe, work, "combined drops", merged))
+                merged.files.update(d.files)
+            FAILS.extend(check(exe, work, "combined packages", merged))
         else:
             for t in targets:
-                FAILS.extend(check(exe, work, t, Drop().load(t)))
+                FAILS.extend(check(exe, work, t, Package().load(t)))
 
     for f in FAILS:
         print("FAIL:", f)

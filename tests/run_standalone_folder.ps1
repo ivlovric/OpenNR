@@ -1,4 +1,5 @@
 . (Join-Path $PSScriptRoot 'opennr_tmp.ps1')
+# Usage: powershell -File tests\run_standalone_folder.ps1
 $ErrorActionPreference = 'Continue'
 # Regression [standalone-folder]: CPU-only. Builds tests/standalone_folder_test.cpp against src/opennr_paths.h,
 # and checks the sources: no EnableExperimentalFeatures in standalone, provider uses the central data dir.

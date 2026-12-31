@@ -59,10 +59,10 @@ Validation runs during training and prints a table with validation PSNR and the 
 `ckpt_last.pt` and `ckpt_best.pt` are written to `--out`.
 
 ## 5. Fine-Tuning From OpenNR Enhancer v1
-The OpenNR Enhancer v1 PyTorch checkpoint (`.pt`, about 2.4 MB) is distributed on **GitHub Releases**. It loads strictly, with no missing and no unexpected keys.
+The OpenNR Enhancer v1 PyTorch checkpoint is [`models/enhancer/opennr_enhancer_v1.pt`](../models/enhancer/opennr_enhancer_v1.pt) (about 2.4 MB). It loads strictly, with no missing and no unexpected keys.
 
 ```powershell
-python tools/train_enhancer.py --data dataset --out runs/enhancer_ft --finetune opennr_enhancer_v1.pt --lr 5e-5 --steps 2000
+python tools/train_enhancer.py --data dataset --out runs/enhancer_ft --finetune models/enhancer/opennr_enhancer_v1.pt --lr 5e-5 --steps 2000
 ```
 
 Use a lower learning rate than training from scratch so the released behaviour is preserved.
@@ -73,13 +73,13 @@ The runtime package is the released v1 layout: `weights.bin` (U-Net weights in t
 The plans and compiled shaders depend on the architecture, not on the trained values, except the head shader, which contains the learned blend scale. Pass the released v1 package folder as `--template`. Export copies those files and replaces the two weight files.
 
 ```powershell
-python tools/train_enhancer.py --export-only --ckpt runs/enhancer_ft/ckpt_best.pt --out export/my_enhancer --name my_enhancer --template path/to/opennr_enhancer_v1_package
+python tools/train_enhancer.py --export-only --ckpt runs/enhancer_ft/ckpt_best.pt --out export/my_enhancer --name my_enhancer --template models/linalg/enhancer_v1
 ```
 
 Training can export at the end:
 
 ```powershell
-python tools/train_enhancer.py --data dataset --out runs/enhancer_ft --finetune opennr_enhancer_v1.pt --export export/my_enhancer --name my_enhancer --template path/to/opennr_enhancer_v1_package
+python tools/train_enhancer.py --data dataset --out runs/enhancer_ft --finetune models/enhancer/opennr_enhancer_v1.pt --export export/my_enhancer --name my_enhancer --template models/linalg/enhancer_v1
 ```
 
 The output folder contains:

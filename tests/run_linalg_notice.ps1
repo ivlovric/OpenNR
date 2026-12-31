@@ -1,4 +1,5 @@
 . (Join-Path $PSScriptRoot 'opennr_tmp.ps1')
+# Usage: powershell -File tests\run_linalg_notice.ps1
 $ErrorActionPreference = 'Continue'
 # Regression [linalg-notice]: CPU-only. Builds tests/linalg_notice_test.cpp against src/linalg_notice.h.
 $env:TEMP = $OpenNRTmp; $env:TMP = $OpenNRTmp

@@ -1,5 +1,9 @@
 """Regression [vox_glow_fix 2026-12-28]: verify voxel soft luminance knee clamp (1.5)
 and 3x3 depth-aware probe filter (CSPostFilter) wiring, math, and HLSL compilation."""
+import sys as _sys
+if __name__ == "__main__" and any(a in ("-h", "--help") for a in _sys.argv[1:]):
+    print(__doc__.strip())
+    raise SystemExit(0)
 import math
 import os
 import subprocess

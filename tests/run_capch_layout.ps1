@@ -1,4 +1,5 @@
 . (Join-Path $PSScriptRoot 'opennr_tmp.ps1')
+# Usage: powershell -File tests\run_capch_layout.ps1
 $ErrorActionPreference = 'Continue'
 # Regression [capch-layout]: headless ImGui, CPU only. Channel LED + checkbox + label must stay inside the window.
 $env:TEMP = $OpenNRTmp; $env:TMP = $OpenNRTmp

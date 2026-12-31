@@ -1,4 +1,5 @@
 . (Join-Path $PSScriptRoot 'opennr_tmp.ps1')
+# Usage: powershell -File tests\run_stylestr_emis.ps1
 $ErrorActionPreference = 'Continue'
 # Regression [stylestr + emissive]: CPU-only unit test (see stylestr_emis_test.cpp).
 $env:TEMP = $OpenNRTmp; $env:TMP = $OpenNRTmp

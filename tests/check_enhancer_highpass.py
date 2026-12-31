@@ -1,6 +1,10 @@
 """Regression [enhancer_highpass 2026-12-28]: verify Enhancer v1 high-pass raster detail restore
 (CSVrgHpH + CSVrgHpV, sigma=1.5 11-tap separable Gaussian) wiring, math parity with OpenCV
 highpass_restore(y, x, sigma=1.5), edge sharpness preservation, clamping, and DXC compilation."""
+import sys as _sys
+if __name__ == "__main__" and any(a in ("-h", "--help") for a in _sys.argv[1:]):
+    print(__doc__.strip())
+    raise SystemExit(0)
 import os
 import subprocess
 import numpy as np

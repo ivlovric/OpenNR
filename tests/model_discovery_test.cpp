@@ -7,6 +7,7 @@
 #include <iostream>
 #include <string>
 #include <vector>
+#include <iterator>
 #include "model_display_name.h"
 
 namespace fs = std::filesystem;
@@ -25,7 +26,7 @@ int main() {
     ScanModels();
     for (const auto& m : g_models) {
         std::string p = fs::path(m.path).filename().string();
-        std::cout << p << "\t" << m.net << "\t" << ModelDisplayName(m.net) << "\n";
+        std::cout << p << "\t" << m.net << "\t" << ModelDisplayName(m.net) << "\t" << m.w << "\t" << m.h << "\n";
     }
     std::cout << "#scans done\n";
     std::string name;

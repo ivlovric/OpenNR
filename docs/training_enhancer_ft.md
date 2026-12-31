@@ -13,6 +13,13 @@ Use the OpenNR Capture tab in-game to record paired bursts (`rt_off` raster inpu
 - **Output:** Residual RGB delta (`Y - X`) plus direct voxel colored bounce gate (with highlight rolloff `1 - y_base`).
 
 ## 3. Fine-Tuning Setup
+
+Start from the released checkpoint `models/enhancer/opennr_enhancer_v1.pt`:
+
+```powershell
+python tools/train_enhancer.py --data dataset --out runs/enhancer_ft --finetune models/enhancer/opennr_enhancer_v1.pt --lr 5e-5 --steps 2000
+```
+
 - **Resolution / Crops:** Random consecutive-frame crops (e.g. `384x384` or `512x512`), sequences of 2–4 frames with motion-vector history rollout.
 - **Optimizer:** AdamW (`lr = 1e-4` to `2e-4`, cosine decay, `weight_decay = 0`).
 - **Loss:** Pixel L1 (`1.0`) + LPIPS perceptual (`0.2`) + Sobel/edge L1 (`0.5`) + motion-warped temporal consistency loss (separately tracking **T-flicker** low-frequency luminance/color pulsing and **D-mutation** high-frequency detail drift on valid warped pixels).

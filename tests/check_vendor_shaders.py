@@ -1,5 +1,9 @@
 """Regression (CPU-only): verify AMD (<=32 KB SLM) and NVIDIA (<=48 KB SLM) Wave32 shader variants,
 double-buffered GEMM (26112 B) on AMD/NVIDIA, and explicit WaveSize(32) in DXIL metadata."""
+import sys as _sys
+if __name__ == "__main__" and any(a in ("-h", "--help") for a in _sys.argv[1:]):
+    print(__doc__.strip())
+    raise SystemExit(0)
 import opennr_paths as OP  # portable TMP / MODELS / dxc locations
 import os, re, subprocess, sys, tempfile
 

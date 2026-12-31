@@ -1,4 +1,4 @@
-r"""window_attn.py - offline windowed / adaptive attention for Klein (Flux2) diffuser students.
+r"""window_attn.py - offline windowed / adaptive attention for the OpenNR Diffuser.
 
 Runtime monkeypatch only; nothing in diffusers or the training code is edited.
 
@@ -22,6 +22,10 @@ Modes (STATE["mode"]):
                   non-overlapping, fixed in screen space
 Text queries always use full attention over all text + target + reference tokens.
 """
+import sys as _sys
+if __name__ == "__main__" and any(a in ("-h", "--help") for a in _sys.argv[1:]):
+    print(__doc__.strip())
+    raise SystemExit(0)
 import math
 import numpy as np
 import torch

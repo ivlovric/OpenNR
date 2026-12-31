@@ -1,4 +1,5 @@
 . (Join-Path $PSScriptRoot 'opennr_tmp.ps1')
+# Usage: powershell -File tests\run_status_dup.ps1
 $ErrorActionPreference = 'Continue'
 # Regression [statusdup]: CPU-only. Builds tests/status_dup_test.cpp with StatusContextsLocked extracted from src/opennr_provider.cpp.
 $env:TEMP = $OpenNRTmp; $env:TMP = $OpenNRTmp

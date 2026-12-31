@@ -1,4 +1,7 @@
 @echo off
+rem Builds the convolution micro-benchmark (tests/conv_bench.cpp) and its shaders into <repo>\tmp\conv_bench.
+rem Usage: tests\build_conv_bench.bat
+rem Requires Visual Studio 2022 C++ tools and dxc.exe 1.10 or newer. Building does not use the GPU.
 setlocal
 call "%~dp0..\tools\opennr_env.bat"
 set "INC=%DXC_INC%"

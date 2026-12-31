@@ -7,6 +7,10 @@ CPU/static only. Mirrors the load-time plan checks in DiffuserEngine::Load:
   - block index check: maxS must equal nSingle - 1 (so -1 when there are no single blocks)
 Optional package dirs on the command line are checked against the same rules.
 """
+import sys as _sys
+if __name__ == "__main__" and any(a in ("-h", "--help") for a in _sys.argv[1:]):
+    print(__doc__.strip())
+    raise SystemExit(0)
 import os, re, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -63,8 +67,8 @@ D = "".join(f"lin d{i}.{r} 0 0 0 3072 3072\n" for i in range(2) for r in ("qkv_i
 D3 = "".join(f"lin d{i}.{r} 0 0 0 3072 3072\n" for i in range(3) for r in ("qkv_img", "ff_in"))
 cases = [
     ("2D+0S empty weights_1", "sizes 100 0 50\narch 2 0\n" + D, True),
-    ("3D+1S normal", "sizes 100 80 50\narch 3 1\n" + D3 + "lin s0.qkv_mlp 1 0 0 1 1\n", True),
-    ("negative: 3D+1S with empty weights_1", "sizes 100 0 50\narch 3 1\n" + D3 + "lin s0.qkv_mlp 1 0 0 1 1\n", False),
+    ("3 double + 1 single block, normal", "sizes 100 80 50\narch 3 1\n" + D3 + "lin s0.qkv_mlp 1 0 0 1 1\n", True),
+    ("negative: 3 double + 1 single block with empty weights_1", "sizes 100 0 50\narch 3 1\n" + D3 + "lin s0.qkv_mlp 1 0 0 1 1\n", False),
     ("negative: arch 2 0 but plan has s0", "sizes 100 0 50\narch 2 0\n" + D + "lin s0.qkv_mlp 0 0 0 1 1\n", False),
     ("negative: arch 2 -1", "sizes 100 10 50\narch 2 -1\n" + D, False),
     ("negative: arch 0 0", "sizes 100 0 50\narch 0 0\n", False),

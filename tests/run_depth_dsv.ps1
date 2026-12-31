@@ -1,4 +1,5 @@
 . (Join-Path $PSScriptRoot 'opennr_tmp.ps1')
+# Usage: powershell -File tests\run_depth_dsv.ps1
 $ErrorActionPreference = 'Continue'
 # Regression [depth-dsv]: WARP software D3D11, no GPU. Checks that the Standalone depth copy reads the real depth
 # even when the game still has that depth bound as a DSV, and that the old path returned zeros.

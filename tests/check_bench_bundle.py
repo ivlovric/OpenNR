@@ -2,6 +2,10 @@
 """Verify that an OpenNR_Bench folder or ZIP contains every .cso file selected
 by every GPU vendor (intel, nvidia, amd) in both SM 6.10 and cs_6_2 fallback modes,
 plus all 6 OpenNR Enhancer kernels (SM 6.10 and cs_6_2) and D3D12Core.dll."""
+import sys as _sys
+if __name__ == "__main__" and any(a in ("-h", "--help") for a in _sys.argv[1:]):
+    print(__doc__.strip())
+    raise SystemExit(0)
 import pathlib, sys, zipfile
 
 REQUIRED_CSO_610_COMMON = [

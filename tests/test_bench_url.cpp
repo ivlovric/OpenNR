@@ -1,6 +1,6 @@
 #include <cstdio>
 #include <string>
-#include "../tools/opennr_bench/bench_report.h"
+#include "../bench/bench_report.h"
 using namespace opennr_bench;
 
 static BenchReport Make(size_t n, bool longNames) {
@@ -12,7 +12,7 @@ static BenchReport Make(size_t n, bool longNames) {
     r.vendorVariant = "Intel";
     for (size_t i = 0; i < n; i++) {
         ElementRow e;
-        e.network = "Klein DiT";
+        e.network = "Diffuser transformer";
         e.name = (longNames ? "very_long_element_name_" : "elem_") + std::to_string(i);
         e.medianMs = 1.23 + i;
         e.achieved = 100.5;
@@ -56,7 +56,7 @@ int main() {
         r.linalgWaveShapes.push_back("F16*F16->F16 M16 K16 N16 wave 32..32 flags=0x1");
         r.psoErrors.push_back("cso\\linear_w8a8_nvidia.cso: driver rejected PSO (CreateComputePipelineState hr=0x80070057)");
         ElementRow sk;
-        sk.network = "Klein DiT"; sk.name = "flash_attn_int8"; sk.mode = "fallback";
+        sk.network = "Diffuser transformer"; sk.name = "flash_attn_int8"; sk.mode = "fallback";
         sk.status = "skipped"; sk.reason = "needs SM 6.10"; sk.pass = false;
         r.elements.push_back(sk);
         auto txt = BuildReportTxt(r);

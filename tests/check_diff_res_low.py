@@ -3,6 +3,10 @@ Static part (always): preset table, padding to multiples of 16 on both axes, lat
 ini values 0/1/2 keep meaning and 3 stays clamped, scratch sizing uses the padded buffer width.
 GPU part (--gpu DIR): outputs of tests/run_diff_res_low.ps1 in DIR: dims printed by the harness, game path
 without errors, X+delta == Full RGB, no NaN / unwritten pixels, not black, sensible mean, no edge bar from padding."""
+import sys as _sys
+if __name__ == "__main__" and any(a in ("-h", "--help") for a in _sys.argv[1:]):
+    print(__doc__.strip())
+    raise SystemExit(0)
 import os, re, sys
 import numpy as np
 

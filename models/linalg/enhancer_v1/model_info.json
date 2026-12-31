@@ -1,0 +1,27 @@
+{
+ "cfg": {
+  "arch": "mul22",
+  "ch": [
+   16,
+   32,
+   48,
+   64,
+   96
+  ],
+  "k": 13,
+  "mlp": 4,
+  "nblk": 2,
+  "dp": 0.05,
+  "vox": true,
+  "rays": false,
+  "use_albedo": true,
+  "bmax": 1.0,
+  "nscale": 600.0,
+  "vox_ch": 9
+ },
+ "params": 627560,
+ "blend_scale": 0.44026482105255127,
+ "bmax": 1.0,
+ "nscale": 600.0,
+ "plan": "enhancer_v1"
+}

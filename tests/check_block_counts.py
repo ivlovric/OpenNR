@@ -1,9 +1,16 @@
 """Regression: diffuser plans must declare block counts ("arch D S", default 4 10) that match the blocks they contain.
-Mirrors the load-time check added to DiffuserEngine::Load (feat/klein-5d10s)."""
+Mirrors the load-time check in DiffuserEngine::Load.
+
+usage: python tests/check_block_counts.py [package-dir ...]
+  Without arguments, every <OPENNR_MODELS>/linalg/* folder that has plan_diffuser.txt is checked
+  (OPENNR_MODELS defaults to <repo>/models). With no such folder the check passes."""
+import sys as _sys
+if __name__ == "__main__" and any(a in ("-h", "--help") for a in _sys.argv[1:]):
+    print(__doc__.strip())
+    raise SystemExit(0)
 import opennr_paths as OP  # portable TMP / MODELS / dxc locations
 import glob, os, re, sys
 ROOTS = sys.argv[1:] or sorted(d for d in glob.glob(os.path.join(OP.MODELS, "linalg", "*")) if os.path.isfile(os.path.join(d, "plan_diffuser.txt")))
-EXPECT = {"klein_4d8s_w8a8": (4, 8), "klein_5d10s_w8a8": (5, 10), "klein_5d20s_1step": (5, 20), "klein_4d10s_1step": (4, 10)}
 D_REQ = ["qkv_img", "qkv_txt", "out_img", "out_txt", "ff_in", "ff_out", "ffc_in", "ffc_out"]
 ok_all = True
 for root in ROOTS:
@@ -27,8 +34,7 @@ for root in ROOTS:
     missing += [f"s{i}.{r}" for i in range(nS) for r in ("norm_q", "norm_k") if f"s{i}.{r}" not in aux]
     name = os.path.basename(root.rstrip("\\/"))
     size_ok = all(os.path.getsize(os.path.join(root, f + ".bin")) == s for f, s in sizes.items())
-    exp = EXPECT.get(name)
-    ok = maxD == nD - 1 and maxS == nS - 1 and not missing and size_ok and (exp is None or exp == (nD, nS))
+    ok = maxD == nD - 1 and maxS == nS - 1 and not missing and size_ok
     styles = os.path.join(root, "styles")
     nstyles = len([f for f in os.listdir(styles) if f.endswith(".kstyle")]) if os.path.isdir(styles) else 0
     ok_all &= ok

@@ -1,4 +1,8 @@
 r"""Scratch buffer bounds regression check across all resolution presets, VAE base channels, and MLP hidden widths."""
+import sys as _sys
+if __name__ == "__main__" and any(a in ("-h", "--help") for a in _sys.argv[1:]):
+    print(__doc__.strip())
+    raise SystemExit(0)
 import sys
 
 def a1(x):

@@ -1,3 +1,4 @@
+# Build helper, called by CMakeLists.txt: concatenates the generated Enhancer shader headers in DIR into OUT.
 file(READ ${DIR}/sh_copy.h A)
 file(READ ${DIR}/sh_pack.h B)
 file(READ ${DIR}/sh_apply.h C)
