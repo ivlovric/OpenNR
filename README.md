@@ -6,6 +6,8 @@
 
 **OpenNR** is an open, pure DirectX 12 HLSL real-time neural rendering plugin for PC games. It runs neural enhancers, 1-step neural diffusers, and ray-reconstruction denoisers directly inside a game's DX12 command stream using Shader Model 6.10 LinAlg Matrix (`dx::linalg`) with an automatic `cs_6_2` HLSL fallback—with zero vendor runtime dependencies (no TensorRT, OpenVINO, or ROCm DLLs required).
 
+**Website:** [opennr.dev](https://opennr.dev): models, comparisons, install guide and research.
+
 **Models:** Download OpenNR models and styles from [Hugging Face](https://huggingface.co/Ivlovric/OpenNR).
 
 ## Before and after
