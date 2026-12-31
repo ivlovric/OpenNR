@@ -8,7 +8,7 @@
 
 **Website:** [opennr.dev](https://opennr.dev): models, comparisons, install guide and research.
 
-**Models:** Download OpenNR models and styles from [Hugging Face](https://huggingface.co/Ivlovric/OpenNR).
+**Models:** OpenNR Enhancer and OpenNR Denoiser are included in the [GitHub release](https://github.com/ivlovric/OpenNR/releases) ZIPs. OpenNR Diffuser models and styles are downloaded separately from [Hugging Face](https://huggingface.co/Ivlovric/OpenNR).
 
 ## Before and after
 
@@ -67,9 +67,15 @@ OpenNR runs on any DirectX 12 GPU via its `cs_6_2` HLSL fallback, and automatica
 
 ## Model Downloads
 
-Download OpenNR models and styles from [Hugging Face](https://huggingface.co/Ivlovric/OpenNR).
+| Module | Where to get it |
+|---|---|
+| OpenNR Enhancer | Included in both release ZIPs on [GitHub Releases](https://github.com/ivlovric/OpenNR/releases). Ready to use, no extra download. |
+| OpenNR Denoiser | Included in both release ZIPs on [GitHub Releases](https://github.com/ivlovric/OpenNR/releases). Ready to use, no extra download. |
+| OpenNR Diffuser models and styles | [Hugging Face](https://huggingface.co/Ivlovric/OpenNR). Download separately. |
 
-Place `.linalg` descriptors in `models/public/` and their corresponding package folders in `models/linalg/<package>/`.
+To install a Diffuser model from Hugging Face, place its `.linalg` descriptor in `models/public/` and its package folder in `models/linalg/<package>/`. Styles (`.kstyle`) go into the model's `styles` folder.
+
+The OpenNR Enhancer training checkpoint for fine-tuning is also on [Hugging Face](https://huggingface.co/Ivlovric/OpenNR).
 
 ## Building from Source
 
