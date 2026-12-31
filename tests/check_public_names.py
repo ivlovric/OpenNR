@@ -39,24 +39,42 @@ def short_hits(data, binary):
         if n:
             hits.append(("ascii", n))
         return hits
-    # Binary weights can coincidentally contain three matching bytes.
-    def count(text):
+    # Binary weights and code can coincidentally contain three matching bytes.
+    # Detect terminated strings and readable strings, not isolated random bytes.
+    for encoding, step in (("ascii", 1), ("utf-16le", 2)):
         total = 0
-        for token in re.findall(r"[A-Za-z0-9_]+", text):
-            if SHORT in token.lower() and "_" in token:
-                total += token.lower().count(SHORT)
-        return total
 
-    ascii_n = sum(count(chunk.decode("ascii"))
-                  for chunk in re.findall(rb"[ -~]{3,}", data))
-    wide_n = 0
-    for offset in (0, 1):
-        for chunk in re.findall(rb"(?:[ -~]\x00){3,}", data[offset:]):
-            wide_n += count(chunk.decode("utf-16le"))
-    if ascii_n:
-        hits.append(("ascii", ascii_n))
-    if wide_n:
-        hits.append(("utf-16le", wide_n))
+        def char_at(i):
+            if i < 0 or i + step > len(data):
+                return None
+            if step == 2 and data[i + 1] != 0:
+                return None
+            c = data[i]
+            return chr(c) if 32 <= c <= 126 else None
+
+        def zero_at(i):
+            return 0 <= i and i + step <= len(data) and data[i:i + step] == b"\x00" * step
+
+        for match in re.finditer(re.escape(SHORT.encode(encoding)), lower):
+            start = match.start()
+            end = match.end()
+            left, right = start, end
+            while left >= step and char_at(left - step) is not None:
+                left -= step
+            while right + step <= len(data) and char_at(right) is not None:
+                right += step
+            left_boundary = left == 0 or zero_at(left - step) or (left >= 1 and data[left - 1] in (10, 13))
+            right_boundary = right == len(data) or zero_at(right) or data[right] in (10, 13)
+            if step == 2 and right + 1 < len(data) and data[right + 1] == 0 and data[right] in (10, 13):
+                right_boundary = True
+            text = data[left:right].decode(encoding)
+            identifier = any(SHORT in token.lower() and "_" in token
+                             for token in re.findall(r"[A-Za-z0-9_]+", text))
+            readable = (left_boundary or right_boundary) and len(text) >= 5 and " " in text
+            if identifier or right_boundary or (left_boundary and len(text) > 3) or readable:
+                total += 1
+        if total:
+            hits.append((encoding, total))
     return hits
 
 
