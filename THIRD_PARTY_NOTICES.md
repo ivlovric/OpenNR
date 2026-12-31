@@ -1,6 +1,6 @@
 # Third-Party Notices
 
-OpenNR is licensed under the MIT License (see `LICENSE`). This project uses the following third-party libraries, SDK headers, and research foundations.
+The OpenNR plugin code is licensed under the MIT License (see `LICENSE`). The OpenNR Diffuser weights are licensed under the Apache License 2.0 (see `NOTICE`). This project uses the following third-party libraries, SDK headers, and research foundations.
 
 ## Bundled / Linked Software & Headers
 
@@ -24,7 +24,7 @@ ReShade: https://github.com/crosire/reshade, Copyright (c) Patrick Mours, BSD-3-
 
 ## Model & Research Foundations
 
-- **FLUX.2 Klein** (Black Forest Labs) — Base rectified-flow DiT architecture distilled and pruned for the OpenNR Diffuser models. Refer to Black Forest Labs' model license for weight distribution terms.
-- **TAEF2** (madebyollin, MIT) — Tiny AutoEncoder for FLUX.2 used for fast latent decoding in OpenNR Diffuser packages.
+- **FLUX.2 [klein] 4B** (Black Forest Labs) — Apache License 2.0. The OpenNR Diffuser weights are a modified derivative of FLUX.2 [klein] 4B: distilled to one step, pruned to smaller tiers, given a temporal history input and focal attention, and quantized for the DirectX 12 runtime. They are distributed under the Apache License 2.0. See [NOTICE](NOTICE).
+- **TAEF2** (madebyollin, MIT License, Copyright (c) 2023 Ollin Boer Bohan) — Tiny AutoEncoder for FLUX.2 used for encoding and decoding in OpenNR Diffuser packages, modified with gated encoder-decoder skips.
 - **Kernel-Predicting Convolutional Networks** (Bako et al., *"Kernel-Predicting Convolutional Networks for Denoising Monte Carlo Renderings"*, SIGGRAPH 2017) — Architectural inspiration for OpenNR Denoiser.
 - **A-SVGF / ReLAX** (Schied et al. / NVIDIA Real-Time Denoisers) — Reference algorithms for the non-neural fallback denoiser modes.

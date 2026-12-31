@@ -2,7 +2,7 @@
 
 # OpenNR
 
-[![Website](https://img.shields.io/badge/Website-opennr.dev-0A7EA4)](https://opennr.dev) [![Version](https://img.shields.io/badge/Version-v1-blue)](https://github.com/ivlovric/OpenNR/releases) [![Build](https://img.shields.io/badge/Build-2026--12--31-informational)](https://github.com/ivlovric/OpenNR/releases) [![License: MIT](https://img.shields.io/badge/License-MIT-green)](LICENSE) [![Hugging Face Model](https://img.shields.io/badge/Hugging%20Face-Model-FFD21E?logo=huggingface&logoColor=black)](https://huggingface.co/Ivlovric/OpenNR) [![Platform](https://img.shields.io/badge/Platform-DirectX%2012%20%2F%20Windows-lightgrey)](#gpu--driver-requirements)
+[![Website](https://img.shields.io/badge/Website-opennr.dev-0A7EA4)](https://opennr.dev) [![Version](https://img.shields.io/badge/Version-v1-blue)](https://github.com/ivlovric/OpenNR/releases) [![Build](https://img.shields.io/badge/Build-2026--12--31-informational)](https://github.com/ivlovric/OpenNR/releases) [![Code license: MIT](https://img.shields.io/badge/Code%20license-MIT-green)](LICENSE) [![Hugging Face Model](https://img.shields.io/badge/Hugging%20Face-Model-FFD21E?logo=huggingface&logoColor=black)](https://huggingface.co/Ivlovric/OpenNR) [![Platform](https://img.shields.io/badge/Platform-DirectX%2012%20%2F%20Windows-lightgrey)](#gpu--driver-requirements)
 
 **OpenNR** is an open, pure DirectX 12 HLSL real-time neural rendering plugin for PC games. It runs neural enhancers, 1-step neural diffusers, and ray-reconstruction denoisers directly inside a game's DX12 command stream using Shader Model 6.10 LinAlg Matrix (`dx::linalg`) with an automatic `cs_6_2` HLSL fallback—with zero vendor runtime dependencies (no TensorRT, OpenVINO, or ROCm DLLs required).
 
@@ -102,4 +102,8 @@ Run CPU-only pre-build regression tests in `tests/` before deploying a new `Open
 
 ## License & Attributions
 
-OpenNR is released under the [MIT License](LICENSE). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for third-party library licenses and attributions.
+- **Plugin code:** [MIT License](LICENSE).
+- **OpenNR Diffuser weights:** [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0). Modified derivative of FLUX.2 [klein] 4B by Black Forest Labs; see [NOTICE](NOTICE).
+- **TAEF2 encoder and decoder:** MIT License, Copyright (c) 2023 Ollin Boer Bohan.
+
+See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for third-party library licenses and attributions.

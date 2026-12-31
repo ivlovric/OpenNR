@@ -1,0 +1,22 @@
+OpenNR
+Copyright (c) 2026 Ivica Lovrić
+
+This product includes model weights derived from FLUX.2 [klein] 4B:
+
+    FLUX.2 [klein] 4B
+    Copyright Black Forest Labs
+    Licensed under the Apache License, Version 2.0
+    https://huggingface.co/black-forest-labs/FLUX.2-klein-4B
+
+The OpenNR Diffuser weights are modified versions of FLUX.2 [klein] 4B: distilled to one step,
+pruned to smaller tiers, given a temporal history input and focal attention, and quantized to
+W8A8 for the DirectX 12 runtime. They are distributed under the Apache License, Version 2.0.
+
+This product includes the TAEF2 encoder and decoder from Tiny AutoEncoder for FLUX.2:
+
+    madebyollin/taesd
+    Copyright (c) 2023 Ollin Boer Bohan
+    Licensed under the MIT License
+    https://github.com/madebyollin/taesd
+
+The TAEF2 encoder and decoder are modified with gated encoder-decoder skips.
