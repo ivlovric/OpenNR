@@ -1,5 +1,5 @@
 // OpenNR voxel probe host side: root signature, PSOs, scratch buffers and command recording for vox_probe.hlsl.
-// Shared by the plugin (opennr_provider.cpp) and the validation tool (smoke/voxtest.cpp).
+// Used by the plugin (opennr_provider.cpp).
 // All buffers stay in D3D12_RESOURCE_STATE_COMMON and are used as root UAVs (implicit promotion, like the pack pass).
 #pragma once
 #include <d3d12.h>

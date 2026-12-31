@@ -1,5 +1,5 @@
 ﻿// [voxstab] persistent voxel memory: when to reset (hard cut) and when to keep the memory and coast the pose.
-// Shared by the plugin (opennr_provider.cpp) and the stability harness (smoke/voxmemtest_stab.cpp).
+// Used by the plugin (opennr_provider.cpp).
 //   hard cut  -> fresh state (clear + new depth median): game reset flag, memory just switched on / first frame,
 //                no motion vectors, gap > 1 + maxGap frames, aspect change, resolution jump > dynResMax.
 //   soft      -> memory kept: 1..maxGap skipped frames (pose extrapolated by the last velocity, then fitted),

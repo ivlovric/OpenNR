@@ -65,18 +65,3 @@ target_compile_definitions(OpenNR_dlssd PRIVATE UNICODE _UNICODE _CRT_SECURE_NO_
 target_compile_options(OpenNR_dlssd PRIVATE /EHa /W3)
 target_link_libraries(OpenNR_dlssd PRIVATE d3d12 dxgi dxguid)
 set_target_properties(OpenNR_dlssd PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/$<CONFIG>)
-# Offline test of the EXR writer (no GPU)
-add_executable(exr_selftest test/exr_selftest.cpp)
-target_include_directories(exr_selftest PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_compile_definitions(exr_selftest PRIVATE _CRT_SECURE_NO_WARNINGS)
-# Offline smoke test of the dll (WARP by default): fake RR parameter block + fake G-buffer
-add_executable(stub_smoke test/stub_smoke.cpp)
-target_include_directories(stub_smoke PRIVATE ${NGX_INC})
-target_compile_definitions(stub_smoke PRIVATE _CRT_SECURE_NO_WARNINGS)
-target_link_libraries(stub_smoke PRIVATE d3d12 dxgi)
-
-# [relax 2026-12-13] ReLAX real-frame harness
-add_executable(relax_parity test/relax_parity.cpp)
-target_include_directories(relax_parity PRIVATE ${NGX_INC})
-target_compile_definitions(relax_parity PRIVATE _CRT_SECURE_NO_WARNINGS)
-target_link_libraries(relax_parity PRIVATE d3d12 dxgi)

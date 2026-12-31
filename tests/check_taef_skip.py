@@ -23,7 +23,7 @@ for e in (1, 5, 9):
     chk(f"encoder tap {e} saved", f"SaveTaefSkip(c, {e}u," in eng)
 for d in (7, 12, 17):
     chk(f"decoder injection after {d}", f"ApplyTaefSkip(c, {d}u," in eng)
-chk("taef_skip.cso built for cso and cso_cs62", "taef_skip" in rd("build_diffuser_shaders.bat"))
+chk("taef_skip.cso built for cso and cso_cs62", "taef_skip" in rd("scripts", "build", "build_diffuser_shaders.bat"))
 chk("taef_skip.hlsl present", os.path.isfile(os.path.join(REPO, "src", "diffuser_shaders", "taef_skip.hlsl")))
 chk("full VAE encoder path kept", "RecordFullVaeEncoder(c);" in eng)
 

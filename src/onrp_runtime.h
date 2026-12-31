@@ -1,6 +1,6 @@
 // onrp_runtime.h - OpenNR HLSL backend runtime (D3D12). Loads an .onrp program (compiled by tools/onnx2onrp.py from an
 // OpenNR ONNX) and records it as plain compute dispatches into a caller-provided command list (lag 0: same command
-// list, same queue, same frame as the game's upscaler input). Shared by the plugin and harness/onrp_bench.cpp.
+// list, same queue, same frame as the game's upscaler input).
 #pragma once
 #include <d3d12.h>
 #include <wrl/client.h>

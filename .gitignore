@@ -1,4 +1,4 @@
-build/
+/build/
 build_*/
 out/
 x64/

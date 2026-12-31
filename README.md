@@ -59,6 +59,8 @@ cmake --build build --config Release
 
 The denoiser shaders embedded in `OpenNR_dlssd.dll` are precompiled into `dlssd/src/zt/gen/*.h` and committed, so no shader regeneration is needed to build.
 
+You can also run `scripts\build\build.bat [build-directory]` to build both DLLs. To compile the Diffuser shaders, run `scripts\build\build_diffuser_shaders.bat [output-directory]`.
+
 Run CPU-only pre-build regression tests in `tests/` before deploying a new `OpenNR.dll`. Test scratch files go to `tmp/` in the repository (override with the `OPENNR_TMP` environment variable).
 
 ## Training Recipes

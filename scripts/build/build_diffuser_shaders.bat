@@ -1,8 +1,8 @@
 @echo off
 setlocal
-call "%~dp0tools\opennr_env.bat"
+call "%~dp0..\..\tools\opennr_env.bat"
 set "INC=%DXC_INC%"
-set SD=%~dp0src\diffuser_shaders
+set "SD=%OPENNR_ROOT%\src\diffuser_shaders"
 set OUT=%1
 if "%OUT%"=="" set OUT=%OPENNR_ROOT%\tmp\diffuser_shaders_out
 
@@ -92,5 +92,5 @@ echo BUILD_DIFFUSER_SHADERS_OK
 rem Portable SM 6.10 shaders (Wave32, F16 16x16x16 / I8 16x32x16 / I8 32x32x32)
 rem NOTE: Compile with DXC 1.10.2611.19+ WITHOUT -I deps\dxc\hlsl (uses built-in <dx/linalg.h>)
 for %%S in (linear_w8a8_portable linear_w4a8_portable flash_attn_bq128_portable flash_attn_bq128_i8_portable conv2d_sm610_portable vae_mid_attn_sm610_portable) do (
-    "%DXC%" -T cs_6_10 -E main -O3 -enable-16bit-types "src\diffuser_shaders\%%S.hlsl" -Fo "%OUT%\%%S.cso" || exit /b 1
+    "%DXC%" -T cs_6_10 -E main -O3 -enable-16bit-types "%SD%\%%S.hlsl" -Fo "%OUT%\%%S.cso" || exit /b 1
 )

@@ -5,7 +5,7 @@ AMD RDNA4 (RX 9000) with the Agility SDK retail driver 26.20.12.04 supports only
 groupshared size for compute shaders. Nothing here touches the GPU: dxc and dxv run on the CPU.
 
 Checks:
-  1. Every -DGPU_VENDOR_AMD line of build_diffuser_shaders.bat compiles, validates, and uses <= 32 KB.
+  1. Every -DGPU_VENDOR_AMD line of scripts/build/build_diffuser_shaders.bat compiles, validates, and uses <= 32 KB.
   2. Every diffuser shader that includes gpu_presets.hlsli, compiled with -DGPU_VENDOR_AMD, same checks
      (covers experimental variants that may become AMD variants later).
 Exit code 1 on any failure. Temp output goes to <OPENNR_TMP>\\amd_slm32_test.
@@ -15,7 +15,7 @@ import os, re, subprocess, sys, tempfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SD = os.path.join(REPO, "src", "diffuser_shaders")
-BAT = os.path.join(REPO, "build_diffuser_shaders.bat")
+BAT = os.path.join(REPO, "scripts", "build", "build_diffuser_shaders.bat")
 DXC = OP.find_dxc()
 DXC_DIR = os.path.dirname(DXC)
 DXC = os.path.join(DXC_DIR, "dxc.exe")
@@ -55,7 +55,7 @@ def main():
     bat = open(BAT, encoding="utf-8", errors="replace").read().replace("%SD%", SD).replace("%INC%", INC)
     amd_lines = [l.strip() for l in bat.splitlines() if "-DGPU_VENDOR_AMD" in l and "dxc" in l.lower()]
     if not amd_lines:
-        print("AMD_SLM32 FAIL: no -DGPU_VENDOR_AMD compiles found in build_diffuser_shaders.bat"); return 1
+        print("AMD_SLM32 FAIL: no -DGPU_VENDOR_AMD compiles found in scripts/build/build_diffuser_shaders.bat"); return 1
     built = set()
     for i, line in enumerate(amd_lines):
         cmd = line.split("||")[0].strip()
