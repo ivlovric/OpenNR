@@ -48,7 +48,7 @@ Supports **DX12**, **Vulkan**, and **DX11** (via OptiScaler's `Dx11withDx12` bri
 
 ### Mode 2: Standalone (DX11 & DX12 games without an upscaler)
 Supports **DX11** and **DX12** games that do not ship DLSS/FSR/XeSS.
-1. Copy the Standalone `OpenNR.dll` as `winmm.dll` next to the game executable (`dxgi.dll` or `version.dll` also work as the proxy name).
+1. Copy the Standalone `OpenNR.dll` as `dxgi.dll` (the default proxy name) next to the game executable. If the game ignores a local `dxgi.dll`, or another mod (e.g. ReShade or another injector) already uses `dxgi.dll`, rename it to `version.dll` or `winmm.dll`. Use only one copy. Only these three names are supported.
 2. Place models and Agility SDK binaries under `<game>\OpenNR\models\public\` and `<game>\OpenNR\D3D12\`.
 3. Press **`End`** (the built-in Standalone default hotkey) in-game to open the OpenNR overlay.
 

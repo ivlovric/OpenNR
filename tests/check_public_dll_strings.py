@@ -108,7 +108,7 @@ def main():
         paths.append(pathlib.Path(a.package))
     if not paths or a.require_build:
         build = REPO / "build" / "Release"
-        for name in REQUIRED + ("winmm.dll",):
+        for name in REQUIRED + ("dxgi.dll", "version.dll", "winmm.dll"):
             p = build / name
             if p.exists() or (a.require_build and name in REQUIRED):
                 paths.append(p)
@@ -129,6 +129,17 @@ def main():
         elif zipfile.is_zipfile(p):
             found = []
             with zipfile.ZipFile(p) as z:
+                names = [e.filename.replace(chr(92), "/") for e in z.infolist()]
+                is_standalone = p.name.lower().startswith("opennr_") and p.name.lower().endswith("_standalone.zip")
+                if not is_standalone and "README.txt" in names:
+                    is_standalone = z.read("README.txt").startswith(b"OpenNR v1 - Standalone package")
+                if is_standalone:
+                    proxies = [n for n in names if n.lower().endswith(".dll")
+                               and (n.lower() in ("dxgi.dll", "version.dll", "winmm.dll", "opennr.dll")
+                                    or n.split("/")[-1].lower() in ("dxgi.dll", "version.dll", "winmm.dll"))]
+                    if proxies != ["dxgi.dll"]:
+                        print(f"FAIL {p}: Standalone package must contain only dxgi.dll as its root proxy DLL (found: {proxies})")
+                        failed = True
                 for e in z.infolist():
                     if e.filename.replace(chr(92), "/").split("/")[-1].lower() in OWN_DLLS:
                         found.append((f"{p}!{e.filename}", z.read(e)))
