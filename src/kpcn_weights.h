@@ -1,5 +1,5 @@
 #pragma once
-// External Neural KPCN denoiser weights (.kpcn), format version 1.
+// External OpenNR Denoiser weights (.kpcn), format version 1.
 //
 // File layout (little-endian, 14848 bytes total):
 //   offset  size  field

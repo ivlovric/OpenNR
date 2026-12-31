@@ -1,4 +1,4 @@
-// [kpcn Neural KPCN 2026-12-17] Neural KPCN (7,408 params; K1A 32-32-32-32-16, K2 32-32-32-16, K3 32-16-16-16) forward port of kpcn_v5_torch VARIANTS["deep"]; weights from the portable fp16 weights.bin.
+// [kpcn OpenNR Denoiser 2026-12-17] OpenNR Denoiser (7,408 params; K1A 32-32-32-32-16, K2 32-32-32-16, K3 32-16-16-16); weights from the portable fp16 weights.bin.
 // Standard HLSL compute (cs_6_0, FP32 MLP from fp16 weights) - one entry per pass, selected with -D. Root: b0 20 dwords, t0-t15, u0-u7.
 #include "common.hlsli"
 #define KP_GF  gPad0      // 1 = real G-buffer (albedo + normals), 0 = dropout path (alb 1, depth normals)
@@ -41,7 +41,7 @@ groupshared float GW[3696];
 void LoadW(uint gi, uint base, uint n) { for (uint i = gi; i < n; i += 256) GW[i] = WB[base + i]; GroupMemoryBarrierWithGroupSync(); }
 #define LAYER(IN, OUT, NIN, NOUT, OFF, RELU) [loop] for (uint o_ = 0; o_ < NOUT; o_++) { float s_ = GW[OFF + NIN * NOUT + o_]; [unroll] for (uint i_ = 0; i_ < NIN; i_++) s_ += GW[OFF + o_ * NIN + i_] * IN[i_]; OUT[o_] = RELU ? max(s_, 0.0) : s_; }
 #else
-// [Neural KPCN SM 6.10 2026-12-17] cooperative vectors (dx::linalg, thread scope, F16): per-layer weight matrices are converted ONCE on the host
+// [OpenNR Denoiser SM 6.10 2026-12-17] cooperative vectors (dx::linalg, thread scope, F16): per-layer weight matrices are converted ONCE on the host
 // from the portable row-major fp16 weights.bin into the GPU's own MUL_OPTIMAL layout (GetLinearAlgebraMatrixConversionDestinationInfo +
 // ConvertLinearAlgebraMatrix, any vendor); byte offsets of each converted matrix come from a small table (vendor-specific sizes, 128 B aligned).
 #include <dx/linalg.h>

@@ -1,4 +1,4 @@
-// Embedded default Neural KPCN weights (fine-tuned, 14816 B, SHA-256 4864D0AB92BF412FEF4E19B4368428FF8C021294520A42692D09C69B6B1190C3)
+// Embedded default OpenNR Denoiser weights (fine-tuned, 14816 B, SHA-256 4864D0AB92BF412FEF4E19B4368428FF8C021294520A42692D09C69B6B1190C3)
 #pragma once
 #include <cstdint>
 static const uint16_t kDefaultKpcnV6Weights[7408] = {

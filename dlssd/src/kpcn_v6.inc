@@ -1,4 +1,4 @@
-// [kpcn Neural KPCN 2026-12-17] Neural RR denoiser Neural KPCN (7,408 params, portable fp16 weights.bin next to the dll - swap weights without recompiling).
+// [kpcn OpenNR Denoiser 2026-12-17] Neural RR denoiser OpenNR Denoiser (7,408 params, portable fp16 weights.bin next to the dll - swap weights without recompiling).
 // Path is chosen per device at init: SM 6.10 cooperative vectors (dx::linalg, F16) for the K1A + K2 MLPs when the runtime reports SM 6.10 + LinearAlgebraTier >= 1_0,
 // the coop-vec PSOs compile and ID3D12Device17 / ID3D12GraphicsCommandList13 exist; weight matrices are converted ONCE from the row-major fp16 weights.bin into the
 // GPU's own MUL_OPTIMAL layout (GetLinearAlgebraMatrixConversionDestinationInfo + ConvertLinearAlgebraMatrix, vendor-agnostic sizes/offsets, 128 B aligned).
@@ -16,7 +16,7 @@
 #include "zt/gen/kp6_k1a_cv.h"
 #include "zt/gen/kp6_k2_cv.h"
 #include "zt/gen/kp6_default_weights.h"
-static const UINT kKpNW = 7408;   // Neural KPCN: K1A 32-32-32-32-16, K2 32-32-32-16, K3 32-16-16-16 (W row-major [out][in] then bias, per layer)
+static const UINT kKpNW = 7408;   // OpenNR Denoiser: K1A 32-32-32-32-16, K2 32-32-32-16, K3 32-16-16-16 (W row-major [out][in] then bias, per layer)
 static const UINT kKpNL = 10, kKpRows[10] = { 32, 32, 32, 16, 32, 32, 16, 16, 16, 16 }, kKpCols[10] = { 32, 32, 32, 32, 32, 32, 32, 32, 16, 16 }, kKpOff[10] = { 0, 1056, 2112, 3168, 3696, 4752, 5808, 6336, 6864, 7136 };
 struct KpDen {
     ComPtr<ID3D12RootSignature> rs; ComPtr<ID3D12PipelineState> pPrep, pEH, pER, pA, pB, pC, pD, p2, p3;
@@ -46,7 +46,7 @@ static bool KpLoadExternalKpcn(std::vector<uint16_t>& hv) {
         auto fn = (int (*)(uint16_t*, int))GetProcAddress(onr, "OpenNR_KpcnWeightsGet");
         if (fn) {
             int rc = fn(hv.data(), (int)kKpNW);
-            if (rc == (int)kKpNW) { Log("Neural KPCN: using external .kpcn weights selected by OpenNR.dll"); return true; }
+            if (rc == (int)kKpNW) { Log("OpenNR Denoiser: using external .kpcn weights selected by OpenNR.dll"); return true; }
             return false;   // OpenNR.dll scanned its models\denoiser and found no valid .kpcn
         }
     }
@@ -57,8 +57,8 @@ static bool KpLoadExternalKpcn(std::vector<uint16_t>& hv) {
                                    base / L"OpenNR" / L"models", base / L".." / L"OpenNR" / L"models", base / L".." / L"models" };
     for (auto& d : dirs) {
         auto sel = onr_kpcn::SelectFromModelsDir(fs::weakly_canonical(d, ec).wstring());
-        for (auto& r : sel.rejected) Log("Neural KPCN: ignoring invalid external weights %s", r.c_str());
-        if (sel.found) { memcpy(hv.data(), sel.weights.data(), kKpNW * 2); Log("Neural KPCN: loaded external weights %ls", sel.path.c_str()); return true; }
+        for (auto& r : sel.rejected) Log("OpenNR Denoiser: ignoring invalid external weights %s", r.c_str());
+        if (sel.found) { memcpy(hv.data(), sel.weights.data(), kKpNW * 2); Log("OpenNR Denoiser: loaded external weights %ls", sel.path.c_str()); return true; }
     }
     return false;
 }
@@ -69,11 +69,11 @@ static bool KpLoadWeights(std::vector<float>& wf, std::vector<uint16_t>& hv) {
         // external .kpcn selected
     } else if (FILE* f = _wfopen(wb.c_str(), L"rb")) {
         size_t n = fread(hv.data(), 2, kKpNW, f); char extra; size_t more = fread(&extra, 1, 1, f); fclose(f);
-        if (n != kKpNW || more != 0) { g_kpWhy = "external weights.bin size != 14816 B (Neural KPCN)"; return false; }
-        Log("Neural KPCN: loaded external weights.bin override (14816 B)");
+        if (n != kKpNW || more != 0) { g_kpWhy = "external weights.bin size != 14816 B (OpenNR Denoiser)"; return false; }
+        Log("OpenNR Denoiser: loaded external weights.bin override (14816 B)");
     } else {
         memcpy(hv.data(), kDefaultKpcnV6Weights, kKpNW * sizeof(uint16_t));
-        Log("Neural KPCN: using embedded default weights (14816 B)");
+        Log("OpenNR Denoiser: using embedded default weights (14816 B)");
     }
     wf.resize(kKpNW);
     for (size_t i = 0; i < kKpNW; i++) {
@@ -135,7 +135,7 @@ static bool KpInit(KpDen* z) {
         else if (FAILED(g_device.As(&d17))) snprintf(b, sizeof b, "ID3D12Device17 unavailable");
         else if (!KpPso(z->rs, g_kp6_k1a_cv, sizeof g_kp6_k1a_cv, z->pAcv) || !KpPso(z->rs, g_kp6_k2_cv, sizeof g_kp6_k2_cv, z->p2cv)) snprintf(b, sizeof b, "coop-vec PSO creation failed%s%s", g_sm610Why.empty() ? "" : " - ", g_sm610Why.c_str());   // [sm610guard]
         else { z->cvAvail = true; snprintf(b, sizeof b, "SM 6.10 + LinearAlgebraTier 0x%X, coop-vec PSOs ok", la.tier); }
-        Log("Neural KPCN SM 6.10 probe: %s", b);
+        Log("OpenNR Denoiser SM 6.10 probe: %s", b);
     }
     D3D12_DESCRIPTOR_HEAP_DESC hd{ D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, kKpHeap, D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE, 0 };
     if (FAILED(g_device->CreateDescriptorHeap(&hd, IID_PPV_ARGS(&z->heap)))) { g_kpWhy = "descriptor heap failed"; return false; }
@@ -144,7 +144,7 @@ static bool KpInit(KpDen* z) {
     if (FAILED(g_device->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &bd, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr, IID_PPV_ARGS(&z->wbuf)))) { g_kpWhy = "weight buffer failed"; return false; }
     void* m = nullptr; D3D12_RANGE r0{ 0, 0 }; if (FAILED(z->wbuf->Map(0, &r0, &m)) || !m) { g_kpWhy = "weight map failed"; return false; }
     memcpy(m, wf.data(), kKpNW * 4); z->wbuf->Unmap(0, nullptr);
-    g_kpWhy = z->cvAvail ? "Neural KPCN, SM 6.10 cooperative vectors available (MUL_OPTIMAL conversion on first frame)" : "Neural KPCN, standard HLSL compute (cs_6_0, FP32 MLP from fp16 weights.bin)";
+    g_kpWhy = z->cvAvail ? "OpenNR Denoiser, SM 6.10 cooperative vectors available (MUL_OPTIMAL conversion on first frame)" : "OpenNR Denoiser, standard HLSL compute (cs_6_0, FP32 MLP from fp16 weights.bin)";
     return true;
 }
 static bool KpMk(KpDen* z, ZtTex& t, UINT w, UINT h, DXGI_FORMAT f) {
@@ -169,11 +169,11 @@ static std::map<Feature*, KpDenHolder> g_kp;
 static ID3D12Resource* KpProcess(Feature* f, ID3D12GraphicsCommandList* cl, const NVSDK_NGX_Parameter* P, ID3D12Resource* color, ID3D12Resource* depth, ID3D12Resource* mvRes, uint32_t rw, uint32_t rh) {
     KpDenHolder& H = g_kp[f];
     if (H.failed || !rw || !rh) return nullptr;
-    if (!H.k) { auto* z = new KpDen(); if (!KpInit(z)) { H.failed = true; Log("Neural KPCN init failed: %s - classic ZT denoiser used instead", g_kpWhy.c_str()); return nullptr; } H.k = z; Log("Neural KPCN ready: %s", g_kpWhy.c_str()); }
+    if (!H.k) { auto* z = new KpDen(); if (!KpInit(z)) { H.failed = true; Log("OpenNR Denoiser init failed: %s - classic ZT denoiser used instead", g_kpWhy.c_str()); return nullptr; } H.k = z; Log("OpenNR Denoiser ready: %s", g_kpWhy.c_str()); }
     KpDen* z = H.k;
     if (rw != z->w || rh != z->h) {
-        if (!KpAlloc(z, rw, rh)) { H.failed = true; Log("Neural KPCN: texture allocation %ux%u failed", rw, rh); return nullptr; }
-        Log("Neural KPCN denoiser at %ux%u (history reset)", rw, rh);
+        if (!KpAlloc(z, rw, rh)) { H.failed = true; Log("OpenNR Denoiser: texture allocation %ux%u failed", rw, rh); return nullptr; }
+        Log("OpenNR Denoiser at %ux%u (history reset)", rw, rh);
     }
     if (GetU(P, "Reset", 0) == 1) z->histValid = false;
     while (!z->grave.empty() && z->grave.front().first + 8 < z->frames) z->grave.pop_front();
@@ -181,7 +181,7 @@ static ID3D12Resource* KpProcess(Feature* f, ID3D12GraphicsCommandList* cl, cons
     { void* v = nullptr; float b[16]; if (GetP(P, "ViewToClipMatrix", &v) && v && SafeRead16(v, b)) { if (fabsf(b[11] - 1.0f) < 1e-3f && fabsf(b[14]) > 1e-9f) { A = b[10]; B = b[14]; hasCam = 1; } if (b[0] > 1e-3f && b[0] < 100.f) fx = b[0] * rw * 0.5f; } }
     memcpy(&fxBits, &fx, 4);
     const bool inv = (f->createFlags & NVSDK_NGX_DLSS_Feature_Flags_DepthInverted) != 0;
-    if (z->cvAvail && !z->cvTried) {   // [Neural KPCN] one-time portable fp16 -> MUL_OPTIMAL conversion, recorded on this command list (any vendor; sizes from the driver)
+    if (z->cvAvail && !z->cvTried) {   // [OpenNR Denoiser] one-time portable fp16 -> MUL_OPTIMAL conversion, recorded on this command list (any vendor; sizes from the driver)
         z->cvTried = true; const char* why = nullptr;
         ComPtr<ID3D12Device17> d17; ComPtr<ID3D12GraphicsCommandList13> c13;
         auto mkbuf = [&](UINT64 n, D3D12_HEAP_TYPE ht, D3D12_RESOURCE_STATES st, D3D12_RESOURCE_FLAGS fl, ComPtr<ID3D12Resource>& r) { D3D12_HEAP_PROPERTIES hp{ ht }; D3D12_RESOURCE_DESC bd{}; bd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER; bd.Width = n; bd.Height = 1; bd.DepthOrArraySize = 1; bd.MipLevels = 1; bd.SampleDesc.Count = 1; bd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR; bd.Flags = fl; return SUCCEEDED(g_device->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &bd, st, nullptr, IID_PPV_ARGS(&r))); };
@@ -209,9 +209,9 @@ static ID3D12Resource* KpProcess(Feature* f, ID3D12GraphicsCommandList* cl, cons
             c13->ConvertLinearAlgebraMatrix(ci, kKpNL);
             Trans(cl, z->wo.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
             z->cvReady = true;
-            Log("Neural KPCN: SM 6.10 cooperative vectors ACTIVE (K1A + K2 F16 coop-vec, K3 cs_6_0); MUL_OPTIMAL %u bytes, layer offsets %u %u %u %u %u %u %u %u %u %u", z->woBytes, tbl[0], tbl[1], tbl[2], tbl[3], tbl[4], tbl[5], tbl[6], tbl[7], tbl[8], tbl[9]);
-        } else { z->wr.Reset(); z->wup.Reset(); z->wo.Reset(); z->wt.Reset(); Log("Neural KPCN: SM 6.10 path not used (%s) - standard HLSL cs_6_0 FALLBACK", why); }
-        g_kpWhy = z->cvReady ? "Neural KPCN, SM 6.10 cooperative vectors (F16, MUL_OPTIMAL) + cs_6_0" : "Neural KPCN, standard HLSL compute (cs_6_0, FP32 MLP from fp16 weights.bin)";
+            Log("OpenNR Denoiser: SM 6.10 cooperative vectors ACTIVE (K1A + K2 F16 coop-vec, K3 cs_6_0); MUL_OPTIMAL %u bytes, layer offsets %u %u %u %u %u %u %u %u %u %u", z->woBytes, tbl[0], tbl[1], tbl[2], tbl[3], tbl[4], tbl[5], tbl[6], tbl[7], tbl[8], tbl[9]);
+        } else { z->wr.Reset(); z->wup.Reset(); z->wo.Reset(); z->wt.Reset(); Log("OpenNR Denoiser: SM 6.10 path not used (%s) - standard HLSL cs_6_0 FALLBACK", why); }
+        g_kpWhy = z->cvReady ? "OpenNR Denoiser, SM 6.10 cooperative vectors (F16, MUL_OPTIMAL) + cs_6_0" : "OpenNR Denoiser, standard HLSL compute (cs_6_0, FP32 MLP from fp16 weights.bin)";
     }
     ID3D12DescriptorHeap* hs[] = { z->heap.Get() };
     cl->SetDescriptorHeaps(1, hs); cl->SetComputeRootSignature(z->rs.Get());
@@ -269,7 +269,7 @@ static ID3D12Resource* KpProcess(Feature* f, ID3D12GraphicsCommandList* cl, cons
     C[6] = gf; C[7] = fxBits; C[8] = inv ? 1u : 0u; C[9] = kDf ? 1u : 0u; C[10] = kSp ? 1u : 0u; C[11] = (uint32_t)kNr; C[12] = kDp ? 1u : 0u; C[13] = kMv ? 1u : 0u;
     Cf[14] = GetF(P, "MV.Scale.X", 1.0f); Cf[15] = GetF(P, "MV.Scale.Y", 1.0f); Cf[16] = A; Cf[17] = B; C[18] = hasCam;
     run(z->pPrep.Get(), g8x, g8y);
-    if (!H.logged) { H.logged = true; Log("Neural KPCN first frame %ux%u: colour=%d diffuse=%d specular=%d normals=%d depth=%d(%s) mv=%d (scale %.3f/%.3f) gbuffer=%u fx=%.1f", rw, rh, kC, kDf, kSp, kNr, kDp, inv ? "0.1/d reverse-Z" : (hasCam ? "camera z" : "0.1/(1-d)"), kMv, Cf[14], Cf[15], gf, fx); }
+    if (!H.logged) { H.logged = true; Log("OpenNR Denoiser first frame %ux%u: colour=%d diffuse=%d specular=%d normals=%d depth=%d(%s) mv=%d (scale %.3f/%.3f) gbuffer=%u fx=%.1f", rw, rh, kC, kDf, kSp, kNr, kDp, inv ? "0.1/d reverse-Z" : (hasCam ? "camera z" : "0.1/(1-d)"), kMv, Cf[14], Cf[15], gf, fx); }
     begin(); srv(0, z->hl); uav(0, z->hist); run(z->pEH.Get(), (rw + 31) / 32, (rh + 31) / 32);
     begin(); uav(0, z->hist); uav(1, z->E); run(z->pER.Get(), 1, 1);
     C[3] = z->histValid ? 1u : 0u;
@@ -284,7 +284,7 @@ static ID3D12Resource* KpProcess(Feature* f, ID3D12GraphicsCommandList* cl, cons
     z->cur ^= 1; z->histValid = true; z->frames++;
     if (z->frames - z->lastPublish >= 60 || z->frames == 1) {
         z->lastPublish = z->frames; char t[400];
-        snprintf(t, sizeof t, "Denoiser: Neural KPCN (%s) | %ux%u | %llu frames", z->cvReady ? "SM 6.10 coop-vec" : "HLSL cs_6_0", rw, rh, (unsigned long long)z->frames);
+        snprintf(t, sizeof t, "Denoiser: OpenNR Denoiser (%s) | %ux%u | %llu frames", z->cvReady ? "SM 6.10 coop-vec" : "HLSL cs_6_0", rw, rh, (unsigned long long)z->frames);
         ZtPublish(nullptr, 1, t);
         if (z->frames == 1 || z->frames % 600 == 0) Log("%s", t);
     }

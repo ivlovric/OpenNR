@@ -1,6 +1,6 @@
-# OpenNR Denoiser Training Recipe (`Neural KPCN`)
+# OpenNR Denoiser Training Recipe
 
-This guide outlines the recipe for training or fine-tuning **OpenNR Denoiser** (`Neural KPCN`) for DLSS Ray Reconstruction games, and how to ship trained weights as an external `.kpcn` file.
+This guide outlines the recipe for training or fine-tuning **OpenNR Denoiser** for DLSS Ray Reconstruction games, and how to ship trained weights as an external `.kpcn` file.
 
 ## 1. Data Capture
 With the OpenNR `dlssd` stub active in a DLSS-RR game (such as Cyberpunk 2077 with Ray Reconstruction enabled), use the **Capture** tab with all **Ray reconstruction G-buffer** channels enabled:
@@ -55,7 +55,7 @@ python tools/export_kpcn.py pack weights.bin models/denoiser/my_denoiser.kpcn
 # NumPy .npz with arrays k1a_w0..k1a_b3, k2_w0..k2_b2, k3_w0..k3_b2 (w as [out][in], like nn.Linear)
 python tools/export_kpcn.py pack weights.npz models/denoiser/my_denoiser.kpcn
 
-# the built-in OpenNR Neural KPCN v1 weights
+# the built-in OpenNR Denoiser weights
 python tools/export_kpcn.py pack --builtin models/denoiser/opennr_kpcn_v1.kpcn
 
 python tools/export_kpcn.py check models/denoiser/my_denoiser.kpcn
@@ -67,9 +67,9 @@ The exporter rejects a wrong parameter count and NaN/Inf values.
 ## 6. How OpenNR loads `.kpcn` files
 - **OptiScaler mode:** `<plugin folder>\models\denoiser\*.kpcn` (next to `models\public`).
 - **Standalone mode:** `<game>\OpenNR\models\denoiser\*.kpcn`.
-- `OpenNR.dll` scans that folder at startup and writes the result to `OpenNR.log`. The `dlssd` stub, which runs the Neural KPCN denoiser, takes the selected weights from `OpenNR.dll` when the denoiser starts, so a changed file is picked up after restarting the game.
+- `OpenNR.dll` scans that folder at startup and writes the result to `OpenNR.log`. The `dlssd` stub, which runs the OpenNR Denoiser, takes the selected weights from `OpenNR.dll` when the denoiser starts, so a changed file is picked up after restarting the game.
 - **Selection is automatic, no UI setting:** `opennr_kpcn_v1.kpcn` if it is present and valid, otherwise the first valid `*.kpcn` in alphabetical order.
-- **Built-in fallback:** files with a bad magic, unsupported version, wrong size or parameter count, or non-finite weights are skipped and logged. If no valid `.kpcn` file exists, the built-in Neural KPCN v1 weights are used, so a missing or broken file never disables the denoiser.
+- **Built-in fallback:** files with a bad magic, unsupported version, wrong size or parameter count, or non-finite weights are skipped and logged. If no valid `.kpcn` file exists, the built-in OpenNR Denoiser weights are used, so a missing or broken file never disables the denoiser.
 - The repository ships [`models/denoiser/opennr_kpcn_v1.kpcn`](../models/denoiser/opennr_kpcn_v1.kpcn) (14,848 bytes), identical to the built-in v1 weights, as a starting point for fine-tuning.
 
 Before shipping, verify bit-parity between the SM 6.10 LinAlg path and the HLSL fallback.

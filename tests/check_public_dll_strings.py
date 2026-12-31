@@ -7,7 +7,9 @@ usage: python tests/check_public_dll_strings.py [dll-or-zip ...]
        python tests/check_public_dll_strings.py --drop <release-zip-or-dir>
 """
 import argparse
+from collections import Counter
 import pathlib
+import re
 import sys
 import zipfile
 
@@ -27,6 +29,16 @@ FORBIDDEN = tuple("".join(chr(c) for c in codes) for codes in (
     (118, 111, 120, 57, 95, 114, 103, 98,),
     (118, 54, 45, 100, 101, 101, 112,),
 ))
+# Old user-facing denoiser names. Model files, config keys and the binary
+# format identifier retain their technical names for compatibility.
+_KPCN = "".join(chr(c) for c in (107, 112, 99, 110))
+_NEURAL = "".join(chr(c) for c in (110, 101, 117, 114, 97, 108))
+OLD_DENOISER = re.compile(
+    "(" + _NEURAL + r"[ _-]*" + _KPCN + "|" + _KPCN + r"[ _-]*v[ _-]*[0-9]+"
+    + "|open" + r"nr[ _-]*" + _KPCN + r"[ _-]*denoiser)",
+    re.IGNORECASE,
+)
+
 OWN_DLLS = {"opennr.dll", "winmm.dll", "dxgi.dll", "version.dll", "opennr_dlssd.dll"}
 REQUIRED = ("OpenNR.dll", "OpenNR_dlssd.dll")
 
@@ -39,7 +51,22 @@ def scan(data):
             count = lower.count(term.lower().encode(encoding))
             if count:
                 hits.append((term, encoding, count))
-    return hits
+    # Include both byte alignments for UTF-16LE strings.
+    texts = [
+        ("ascii", data.decode("latin-1")),
+        ("utf-16le", data.decode("utf-16le", errors="replace")),
+        ("utf-16le", data[1:].decode("utf-16le", errors="replace")),
+    ]
+    # The shipped model filename is a compatibility identifier, not a display name.
+    model_file = re.compile(re.escape("opennr_" + _KPCN + "_v1." + _KPCN), re.IGNORECASE)
+    texts = [(encoding, model_file.sub(" ", text)) for encoding, text in texts]
+    for encoding, text in texts:
+        for match in OLD_DENOISER.finditer(text):
+            hits.append((match.group(0), encoding, 1))
+    counts = Counter()
+    for term, encoding, count in hits:
+        counts[(term, encoding)] += count
+    return [(term, encoding, count) for (term, encoding), count in counts.items()]
 
 
 def self_test():
@@ -49,6 +76,22 @@ def self_test():
                 for prefix in (b"\x00", b"\xff\x00"):
                     if not scan(prefix + value.encode(encoding) + b"\x00"):
                         raise AssertionError("scanner missed a forbidden string")
+    for n in range(1, 10):
+        versioned = _KPCN + " v" + str(n)
+        for suffix in ("", "-deep", "_deep"):
+            for value in (versioned + suffix, _NEURAL + " " + versioned + suffix):
+                for encoding in ("ascii", "utf-16le"):
+                    for prefix in (b"\x00", b"\xff"):
+                        if not scan(prefix + value.encode(encoding) + b"\x00"):
+                            raise AssertionError("scanner missed an old denoiser name")
+    for value in (_NEURAL + " " + _KPCN, "OpenNR " + _KPCN + " Denoiser"):
+        for encoding in ("ascii", "utf-16le"):
+            for prefix in (b"\x00", b"\xff"):
+                if not scan(prefix + value.encode(encoding) + b"\x00"):
+                    raise AssertionError("scanner missed an old denoiser name")
+    compatible = b"OpenNR Denoiser\x00opennr_kpcn_v1.kpcn\x00Kpcn\x00KPCN\x00"
+    if scan(compatible):
+        raise AssertionError("scanner rejected compatible denoiser identifiers")
     if scan(b"OpenNR Enhancer v1\x00" + "Game faithful".encode("utf-16le")):
         raise AssertionError("scanner rejected public names")
 

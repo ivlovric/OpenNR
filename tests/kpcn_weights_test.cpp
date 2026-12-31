@@ -1,4 +1,4 @@
-// Regression [kpcn-ext]: CPU-only test for external Neural KPCN denoiser weights (.kpcn).
+// Regression [kpcn-ext]: CPU-only test for external OpenNR Denoiser weights (.kpcn).
 // Checks: exporter round-trip, header/size validation, exact match to the built-in weights,
 // selection order, and graceful fallback on missing / malformed files. No GPU, no D3D12.
 #include <cstdio>

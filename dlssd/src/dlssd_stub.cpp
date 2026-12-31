@@ -56,9 +56,9 @@ struct StubSettings {
     std::wstring output = L"opennr"; // opennr | bilinear
     std::wstring openNRDll = L"..\\ffx\\OpenNR.dll";
     int ztEnable = 0;          // [zt] fallback when the OpenNR provider does not export the live toggle (OpenNR_ZtGet)
-    int kpcn = 1;              // [kpcn Neural KPCN] 1 = mode 3 (Neural KPCN) available; 0 = mode 3 falls back to A-SVGF 3x3 (4p) [rrfix: no longer overrides modes 0-2]
+    int kpcn = 1;              // [kpcn OpenNR Denoiser] 1 = mode 3 (OpenNR Denoiser) available; 0 = mode 3 falls back to A-SVGF 3x3 (4p) [rrfix: no longer overrides modes 0-2]
     int ztForce = -1;          // [relax 2026-12-13] OpenNR_dlssd.ini ZtModeForce: -1 = dropdown decides; 0-4 forces a mode (4 = ReLAX (no train))
-int ztMode = 3;            // [zt] 0 = A-SVGF 3x3 (3p), 1 = A-SVGF 3x3 (4p), 2 = FLR S8K8 (SM6.10, only if supported), 3 = Neural KPCN (SM 6.10 coop-vec or HLSL, default) [rrfix]
+int ztMode = 3;            // [zt] 0 = A-SVGF 3x3 (3p), 1 = A-SVGF 3x3 (4p), 2 = FLR S8K8 (SM6.10, only if supported), 3 = OpenNR Denoiser (SM 6.10 coop-vec or HLSL, default) [rrfix]
 
 
 

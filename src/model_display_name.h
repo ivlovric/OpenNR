@@ -25,7 +25,7 @@ inline std::string ModelDisplayName(const std::string& rawNet) {
     if ((OpenNRLegacyEnhancerPrefix(lo) && OpenNRLegacyEnhancerRgb(lo)) || lo.find("enhancer_v1") != std::string::npos) {
         out = "OpenNR Enhancer v1";
     } else if (lo.find("kpcn") != std::string::npos) {
-        out = "Neural KPCN";
+        out = "OpenNR Denoiser";
     } else if (lo.find("diffuser") != std::string::npos) {
         // Parse optional depth (<D>d<S>s -> <D>D+<S>S) and width (w<W>) tokens from stem
         std::string depthTok, widthTok;

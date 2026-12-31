@@ -28,7 +28,7 @@ int main(int argc, char** argv) {
     Check(ModelDisplayName("klein_diffuser_5d10s_w50_hist") == "OpenNR Diffuser (5D+10S w50) v1", "5d10s_w50_hist -> OpenNR Diffuser (5D+10S w50) v1");
     Check(ModelDisplayName("klein_diffuser_4d8s") == "OpenNR Diffuser (4D+8S) v1", "4d8s -> OpenNR Diffuser (4D+8S) v1");
     Check(ModelDisplayName("klein_diffuser_3d7s_w50 [local]") == "OpenNR Diffuser (3D+7S w50) v1 [local]", "3d7s_w50 [local] preserves [local]");
-    Check(ModelDisplayName(("Neural KPCN " + LegacyName({118, 54, 45, 100, 101, 101, 112}))) == "Neural KPCN", "KPCN strips the legacy denoiser suffix");
+    Check(ModelDisplayName(("Neural KPCN " + LegacyName({118, 54, 45, 100, 101, 101, 112}))) == "OpenNR Denoiser", "Legacy denoiser name maps to OpenNR Denoiser");
     Check(ModelDisplayName("opennr_diffuser_3d5s_taef2skip_1step_linalg") == "OpenNR Diffuser (3D+5S Fast) v1", "taef2skip -> OpenNR Diffuser (3D+5S Fast) v1");
     Check(ModelDisplayName("custom_model_x") == "custom_model_x", "unknown model stem unchanged");
 
@@ -40,7 +40,7 @@ int main(int argc, char** argv) {
     const std::string prov = ReadFile(repo + "/src/opennr_provider.cpp");
     Check(prov.find("G-buffer inputs require DLSS Ray Reconstruction.") != std::string::npos, "short LED caption present");
     Check(prov.find("a->Disabled(!rrLive);") != std::string::npos, "Denoiser controls disabled when no DLSS-RR session");
-    Check(prov.find("\"Neural KPCN\"") != std::string::npos && prov.find(std::string("\"Neural KPCN ") + LegacyName({118, 54, 45, 100, 101, 101, 112}) + "\"") == std::string::npos, "Denoiser dropdown uses clean 'Neural KPCN' name");
+    Check(prov.find("\"OpenNR Denoiser\"") != std::string::npos && prov.find(std::string("\"OpenNR Denoiser ") + LegacyName({118, 54, 45, 100, 101, 101, 112}) + "\"") == std::string::npos, "Denoiser dropdown uses clean 'OpenNR Denoiser' name");
     Check(prov.find("ModelDisplayName(n)") != std::string::npos, "Network dropdown maps names via ModelDisplayName");
     Check(prov.find("tonemap = 2") != std::string::npos && prov.find("\"Tonemap\", 2") != std::string::npos, "Tonemap = 2 default preserved");
 

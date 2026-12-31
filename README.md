@@ -2,13 +2,17 @@
 
 # OpenNR
 
+[![Version](https://img.shields.io/badge/Version-v1-blue)](https://github.com/ivlovric/OpenNR/releases) [![Build](https://img.shields.io/badge/Build-2026--12--31-informational)](https://github.com/ivlovric/OpenNR/releases) [![License: MIT](https://img.shields.io/badge/License-MIT-green)](LICENSE) [![Hugging Face Model](https://img.shields.io/badge/Hugging%20Face-Model-FFD21E?logo=huggingface&logoColor=black)](https://huggingface.co/Ivlovric/OpenNR) [![Platform](https://img.shields.io/badge/Platform-DirectX%2012%20%2F%20Windows-lightgrey)](#gpu--driver-requirements)
+
 **OpenNR** is an open, pure DirectX 12 HLSL real-time neural rendering plugin for PC games. It runs neural enhancers, 1-step neural diffusers, and ray-reconstruction denoisers directly inside a game's DX12 command stream using Shader Model 6.10 LinAlg Matrix (`dx::linalg`) with an automatic `cs_6_2` HLSL fallback—with zero vendor runtime dependencies (no TensorRT, OpenVINO, or ROCm DLLs required).
+
+**Models:** Download **OpenNR Diffuser (2D+0S Fast Focal) v1** and its styles from [Hugging Face](https://huggingface.co/Ivlovric/OpenNR).
 
 ## Models & Features
 
 - **OpenNR Enhancer v1** — Real-time temporal neural lighting & GI enhancer with an 1/8-res GPU voxel GI probe, colored bounce gate, and reactive/transparency-aware temporal stability.
 - **OpenNR Diffuser v1** — 1-step pruned & temporally distilled FLUX.2 Klein neural diffuser with hot-swappable `.kstyle` prompt embeddings (`Game faithful` baseline via `game_faithful.kstyle`, plus custom styles and a Style Strength slider).
-- **OpenNR KPCN Denoiser** (`Neural KPCN`, plus `A-SVGF` and `ReLAX` fallbacks) — Real-time ray-reconstruction denoiser for DLSS-RR games via the OpenNR `dlssd` stub.
+- **OpenNR Denoiser** (plus `A-SVGF` and `ReLAX` fallbacks) — Real-time ray-reconstruction denoiser for DLSS-RR games via the OpenNR `dlssd` stub.
 - **Built-in Capture Tab** — In-game OpenEXR burst and RT-pair capture (HDR color, depth, motion vectors, reactive/transparency masks, and DLSS-RR G-buffer channels) for independent dataset creation and fine-tuning.
 
 ## Operating Modes
@@ -34,7 +38,7 @@ OpenNR runs on any DirectX 12 GPU via its `cs_6_2` HLSL fallback, and automatica
 ## Model Downloads
 
 - **OpenNR Enhancer v1** packages are distributed via **GitHub Releases**.
-- **OpenNR Diffuser v1** packages (and `styles/game_faithful.kstyle` + style packs) are distributed via **Hugging Face**.
+- **OpenNR Diffuser (2D+0S Fast Focal) v1** and its styles (including `styles/game_faithful.kstyle`) are available from [Hugging Face](https://huggingface.co/Ivlovric/OpenNR).
 
 Place `.linalg` descriptors in `models/public/` and their corresponding package folders in `models/linalg/<package>/`.
 
@@ -61,7 +65,7 @@ Run CPU-only pre-build regression tests in `tests/` before deploying a new `Open
 
 - [Enhancer Fine-Tuning Recipe](docs/training_enhancer_ft.md)
 - [Enhancer Training and Fine-Tuning](docs/training_enhancer.md) - train or fine-tune OpenNR Enhancer and export a .linalg package for models/.
-- [Denoiser Training Recipe](docs/training_denoiser.md) - train or fine-tune Neural KPCN and export external .kpcn weights for models/denoiser/.
+- [Denoiser Training Recipe](docs/training_denoiser.md) - train or fine-tune OpenNR Denoiser and export external .kpcn weights for models/denoiser/.
 - [Creating Custom Diffuser Styles](docs/creating_styles.md) - generate your own .kstyle presets from a text prompt with tools/make_kstyle.py (CPU only, no retraining).
 
 ## License & Attributions

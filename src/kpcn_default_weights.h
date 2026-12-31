@@ -1,5 +1,5 @@
 #pragma once
-// Built-in OpenNR Neural KPCN v1 denoiser weights: 7,408 FP16 values (14,816 bytes),
+// Built-in OpenNR Denoiser weights: 7,408 FP16 values (14,816 bytes),
 // three per-pixel MLPs K1A 32-32-32-32-16, K2 32-32-32-16, K3 32-16-16-16; row-major [out][in] then bias, per layer.
 // Same bytes as the weights embedded in the OpenNR dlssd stub. Used by tools/export_kpcn.py and the .kpcn regression test.
 #include <cstdint>

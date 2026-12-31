@@ -45,7 +45,7 @@
 #include "linalg_inproc.h"    // [inproc-linalg 2026-12-18]
 #include "diffuser_style_label.h"   // [stylelabel] game_faithful / default shown as "Game faithful"
 #include "model_display_name.h"     // [v1-names] clean v1 model display labels
-#include "kpcn_weights.h"          // [kpcn-ext] external Neural KPCN denoiser weights (models\denoiser\*.kpcn)
+#include "kpcn_weights.h"          // [kpcn-ext] external OpenNR Denoiser weights (models\denoiser\*.kpcn)
 #include "imgui.h"            // [led 2026-12-24] Capture tab LED dots
 
 #include "ffx_api.h"
@@ -116,7 +116,7 @@ struct Settings {
     int backend = 0;   // [hlsl] Backend: 0 = ONNX Runtime + DirectML (own queue, lag >= 1), 1 = HLSL (.onrp, recorded into the game command list, lag 0)
     // [gauss] OffscreenMemory = Voxel | Gauss (used when VoxelMemory is on; single-frame probe = voxel recipe either way)
     int offMem = 0; int gaussBudget = 100000; float gaussCosMin = 0.5f;
-    bool zt = false; int ztMode = 3;   // [zt] RR denoiser (runs in the dlssd stub): 0 A-SVGF 3x3 (3p), 1 A-SVGF 3x3 (4p), 2 FLR S8K8 (SM6.10), 3 Neural KPCN (SM 6.10 or HLSL, default) [rrfix 2026-12-13]
+    bool zt = false; int ztMode = 3;   // [zt] RR denoiser (runs in the dlssd stub): 0 A-SVGF 3x3 (3p), 1 A-SVGF 3x3 (4p), 2 FLR S8K8 (SM6.10), 3 OpenNR Denoiser (SM 6.10 or HLSL, default) [rrfix 2026-12-13]
     float ipScale = 0.6f, denoise = 0.5f; int ipEvery = 30;   // [condip] optional model inputs ip_scale / denoise; scene IP encoder refresh every N net runs
 };
 static const char* kChains[] = { "FSR (direct)", "XeSS (direct)", "Bilinear (debug)" };
@@ -129,7 +129,7 @@ static Settings GetSet() {
     std::lock_guard<std::mutex> l(g_setMx);
     Settings s = g_set;
     // [rebuild2 2026-12-18] fixed background behaviour: voxels only (no Gauss), stable voxel tracking always on,
-    // disocclusion fix (mvfix) always on; removed denoiser IDs 0/2/5/6 -> Neural KPCN (3); removed view "signed heatmap" (2) -> result (0)
+    // disocclusion fix (mvfix) always on; removed denoiser IDs 0/2/5/6 -> OpenNR Denoiser (3); removed view "signed heatmap" (2) -> result (0)
     s.offMem = 0; s.vs.on = true; s.reprojFix = true;
     if (s.ztMode != 1 && s.ztMode != 4) s.ztMode = 3;
     if (s.mode == 2) s.mode = 0;
@@ -3481,7 +3481,7 @@ static void DrawTab(void*) {
     if (page == 1) { cap::DrawPanel(); return; }
     a->Checkbox("Enabled", &s.enabled);
     {   // Denoiser toggle + algorithm dropdown (disabled when no DLSS Ray Reconstruction session is active)
-        static const char* kZtItems[3] = { "Neural KPCN", "A-SVGF 3x3 (4p)", "ReLAX (TAA)" };
+        static const char* kZtItems[3] = { "OpenNR Denoiser", "A-SVGF 3x3 (4p)", "ReLAX (TAA)" };
         static const int32_t kZtMode[3] = { 3, 1, 4 };
         const uint64_t tNowRr = GetTickCount64(), tRr = g_rrTick.load();
         const bool rrLive = (tRr != 0 && tNowRr - tRr < 2000) || (g_ztActive != 0);
@@ -3492,7 +3492,7 @@ static void DrawTab(void*) {
         const int32_t cur = (s.ztMode == 1 || s.ztMode == 4) ? s.ztMode : 3;
         int32_t v = 0; for (int32_t i = 0; i < 3; i++) if (kZtMode[i] == cur) v = i;
         if (a->Combo("##ztmode", &v, kZtItems, 3, nullptr) && v >= 0 && v < 3) s.ztMode = kZtMode[v];
-        a->ItemTooltip("Neural KPCN (default), A-SVGF 4-pass, or ReLAX TAA.");
+        a->ItemTooltip("OpenNR Denoiser (default), A-SVGF 4-pass, or ReLAX TAA.");
         a->Disabled(false);
     }
     std::vector<std::string> netLabels; netLabels.reserve(g_netNames.size());
@@ -3703,9 +3703,9 @@ extern "C" __declspec(dllexport) int OpenNR_GetVoxStab(int idx, float* out13) {
     return (int)v.size();
 }
 // [zt] stub <-> tab: raw saved mode (the stub falls back FLR -> A-SVGF 3x3 (4p) itself when SM 6.10 is unavailable)
-// [kpcn-ext] External Neural KPCN denoiser weights. Scans <data dir>\models\denoiser\*.kpcn once
+// [kpcn-ext] External OpenNR Denoiser weights. Scans <data dir>\models\denoiser\*.kpcn once
 // (OptiScaler: <plugin>\models\denoiser, Standalone: <game>\OpenNR\models\denoiser) and logs the result.
-// The dlssd stub, which runs the Neural KPCN denoiser, calls OpenNR_KpcnWeightsGet when the denoiser starts:
+// The dlssd stub, which runs the OpenNR Denoiser, calls OpenNR_KpcnWeightsGet when the denoiser starts:
 //   returns 7408 and fills out[7408] with the FP16 weights of the selected valid .kpcn file,
 //   returns 0 when there is no valid external file (the stub keeps its built-in weights),
 //   returns -1 when out is null or count is too small.
@@ -3713,9 +3713,9 @@ static std::once_flag g_kpcnOnce; static onr_kpcn::Selection g_kpcnSel;
 static const onr_kpcn::Selection& KpcnExternal() {
     std::call_once(g_kpcnOnce, [] {
         g_kpcnSel = onr_kpcn::SelectFromModelsDir(g_dllDir + L"\\models");
-        for (auto& r : g_kpcnSel.rejected) Log("Neural KPCN: ignoring invalid external weights %s", r.c_str());
-        if (g_kpcnSel.found) Log("Neural KPCN: external weights %ls (%d .kpcn file(s) found)", g_kpcnSel.path.c_str(), g_kpcnSel.candidates);
-        else Log("Neural KPCN: no valid external .kpcn weights in %ls\\models\\denoiser - built-in weights", g_dllDir.c_str());
+        for (auto& r : g_kpcnSel.rejected) Log("OpenNR Denoiser: ignoring invalid external weights %s", r.c_str());
+        if (g_kpcnSel.found) Log("OpenNR Denoiser: external weights %ls (%d .kpcn file(s) found)", g_kpcnSel.path.c_str(), g_kpcnSel.candidates);
+        else Log("OpenNR Denoiser: no valid external .kpcn weights in %ls\\models\\denoiser - built-in weights", g_dllDir.c_str());
     });
     return g_kpcnSel;
 }
@@ -3726,7 +3726,7 @@ extern "C" __declspec(dllexport) int OpenNR_KpcnWeightsGet(uint16_t* out, int co
     memcpy(out, s.weights.data(), onr_kpcn::kParamCount * sizeof(uint16_t));
     return (int)onr_kpcn::kParamCount;
 }
-extern "C" __declspec(dllexport) int OpenNR_ZtGet(int* mode) { std::lock_guard<std::mutex> l(g_setMx); if (mode) { *mode = std::clamp(g_set.ztMode, 0, 6); if (*mode == 0 || *mode == 2) *mode = 3; } return g_set.zt ? 1 : 0; }   // [rrfix] 3 = Neural KPCN
+extern "C" __declspec(dllexport) int OpenNR_ZtGet(int* mode) { std::lock_guard<std::mutex> l(g_setMx); if (mode) { *mode = std::clamp(g_set.ztMode, 0, 6); if (*mode == 0 || *mode == 2) *mode = 3; } return g_set.zt ? 1 : 0; }   // [rrfix] 3 = OpenNR Denoiser
 // [led 2026-12-13] optional: the dlssd stub reports which ray-reconstruction inputs the game supplied this frame (bits: 1 diffuse albedo, 2 specular albedo, 4 normals, 8 roughness, 16 specular hit distance)
 extern "C" __declspec(dllexport) void OpenNR_ZtInputs(uint32_t mask) { g_rrMask.store(mask); g_rrTick.store(GetTickCount64()); }extern "C" __declspec(dllexport) void OpenNR_ZtPublish(int active, int flrAvail, float ms, const char* text) {
     (void)ms; std::lock_guard<std::mutex> l(g_ztMx); const bool chg = (active != g_ztActive); g_ztActive = active; g_ztFlrAvail = flrAvail ? 1 : 0;
@@ -3780,7 +3780,7 @@ BOOL APIENTRY DllMain(HMODULE h, DWORD reason, LPVOID lpvReserved) {
                 Log("OpenNR startup: mode=OptiScaler, module=%ls, data dir=%ls", p, lay.dataDir.c_str());
             }
         }
-        KpcnExternal();   // [kpcn-ext] log which Neural KPCN weights are selected
+        KpcnExternal();   // [kpcn-ext] log which OpenNR Denoiser weights are selected
         DisableThreadLibraryCalls(h);
         cap::InitDefaults();       // [capture] default hotkeys without OptiScaler (smoke harness)
         LoadSettingsFromEnv();     // replaced by OptiPluginInit when OptiScaler loads us

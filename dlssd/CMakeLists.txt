@@ -1,4 +1,4 @@
-# OpenNR_dlssd.dll: DLSS Ray Reconstruction provider (Neural KPCN / A-SVGF / ReLAX denoiser).
+# OpenNR_dlssd.dll: DLSS Ray Reconstruction provider (OpenNR Denoiser / A-SVGF / ReLAX).
 # Built from the root CMakeLists.txt (option OPENNR_BUILD_DLSSD, default ON).
 # Uses the headers configured by the root project: DXC, AGILITY_INC, FFX_INC, NGX_INC.
 # The NVIDIA NGX headers are LicenseRef-NvidiaProprietary and are not kept in this repository.

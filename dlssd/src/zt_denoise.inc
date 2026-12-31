@@ -1,5 +1,5 @@
 // [zt 2026-12-11] Zero-training temporal denoisers for the RR colour. Included by dlssd_stub.cpp.
-//   Active modes: 1 = A-SVGF 3x3 (4p), 3 = Neural KPCN (default), 4 = ReLAX (TAA), 5/6 = Hybrid3 (SM6.10 / HLSL fp16)
+//   Active modes: 1 = A-SVGF 3x3 (4p), 3 = OpenNR Denoiser (default), 4 = ReLAX (TAA), 5/6 = Hybrid3 (SM6.10 / HLSL fp16)
 // Everything is recorded into the game's command list (lag 0), at render resolution (any size), shaders embedded (DXC 1.10.2611).
 // Returns the denoised colour (RGBA16F, NON_PIXEL_SHADER_RESOURCE) or the original colour when off / on any failure.
 #include "zt/gen/zt_prep.h"
@@ -22,7 +22,7 @@
 #include "zt/nn2_wbuf.h"
 #include "zt/gen/zt_nn_final16.h"   // [hybrid3]
 
-static const char* kZtModeName[6] = { "Neural KPCN", "A-SVGF 3x3 (4p)", "Neural KPCN", "Neural KPCN", "ReLAX (TAA)", "Hybrid3" };
+static const char* kZtModeName[6] = { "OpenNR Denoiser", "A-SVGF 3x3 (4p)", "OpenNR Denoiser", "OpenNR Denoiser", "ReLAX (TAA)", "Hybrid3" };
 struct ZtTex { ComPtr<ID3D12Resource> r; D3D12_RESOURCE_STATES st = D3D12_RESOURCE_STATE_COMMON; UINT arr = 1; DXGI_FORMAT fmt = DXGI_FORMAT_UNKNOWN; };
 struct ZtDen {
     ComPtr<ID3D12RootSignature> rs;
@@ -204,10 +204,10 @@ static bool ZtWanted(int* mode) {
     if (_wcsicmp(g_set.output.c_str(), L"bilinear") != 0) g_onr.Load();
     int m = g_set.ztMode, on = g_set.ztEnable;
     if (g_onr.ztGet) on = g_onr.ztGet(&m);
-    m = std::clamp(m, 0, 6);   // [rrfix 2026-12-13] 3 = Neural KPCN; [relax] 4 = ReLAX (no train)
+    m = std::clamp(m, 0, 6);   // [rrfix 2026-12-13] 3 = OpenNR Denoiser; [relax] 4 = ReLAX (no train)
     if (g_set.ztForce >= 0 && g_set.ztForce <= 6) m = g_set.ztForce;   // [relax] OpenNR_dlssd.ini [Stub] ZtModeForce (until the provider dropdown lists mode 4)
-    if (m == 0 || m == 2) m = 3;   // removed legacy modes -> Neural KPCN
-    if (m == 5 || m == 6) m = 3;   // [rebuild2 2026-12-18] Hybrid3 (SM6.10 / HLSL fp16) removed -> Neural KPCN
+    if (m == 0 || m == 2) m = 3;   // removed legacy modes -> OpenNR Denoiser
+    if (m == 5 || m == 6) m = 3;   // [rebuild2 2026-12-18] Hybrid3 (SM6.10 / HLSL fp16) removed -> OpenNR Denoiser
     *mode = m; return on != 0;
 }
 #include "kpcn_v6.inc"
@@ -236,7 +236,7 @@ static ID3D12Resource* ZtProcess(Feature* f, ID3D12GraphicsCommandList* cl, cons
         if (f->zt && f->zt->histValid) { f->zt->histValid = false; ZtPublish(f->zt, 0, "Denoiser: off"); }
         return color;
     }
-    // [rrfix 2026-12-13] dropdown drives the algorithm live: 0/1/2 classic ZT, 3 Neural KPCN (Kpcn=0 in the ini disables it -> A-SVGF 4p).
+    // [rrfix 2026-12-13] dropdown drives the algorithm live: 0/1/2 classic ZT, 3 OpenNR Denoiser (Kpcn=0 in the ini disables it -> A-SVGF 4p).
     // Each path keeps its own history; when the user switches paths the newly selected one restarts its history (no stale reprojection).
     int hybVar = 0; if (mode == 5) hybVar = 1; else if (mode == 6) { mode = 5; hybVar = 2; }   // [install 2026-12-14] UI 5 = hybrid3 SM 6.10 coop-vec MulOptimal (auto fallback), UI 6 = hybrid3 HLSL fp16; both run the internal hybrid mode 5
     const int path = mode == 3 ? 3 : 0, prevPath = s_lastPath.count(f) ? s_lastPath[f] : -1;

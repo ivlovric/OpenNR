@@ -224,7 +224,7 @@ target_include_directories(gen_style_harness PRIVATE ${FFX_INC} ${CMAKE_CURRENT_
 target_compile_definitions(gen_style_harness PRIVATE _CRT_SECURE_NO_WARNINGS)
 target_link_libraries(gen_style_harness PRIVATE d3d12 dxgi)
 
-# [dlssd] OpenNR_dlssd.dll: DLSS Ray Reconstruction provider (Neural KPCN / A-SVGF / ReLAX denoiser)
+# [dlssd] OpenNR_dlssd.dll: DLSS Ray Reconstruction provider (OpenNR Denoiser / A-SVGF / ReLAX)
 option(OPENNR_BUILD_DLSSD "Build OpenNR_dlssd.dll" ON)
 if(OPENNR_BUILD_DLSSD)
   add_subdirectory(dlssd)

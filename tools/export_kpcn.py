@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-r"""export_kpcn.py - pack / unpack / check OpenNR Neural KPCN denoiser weights (.kpcn, format version 1).
+r"""export_kpcn.py - pack / unpack / check OpenNR Denoiser weights (.kpcn, format version 1).
 
-The Neural KPCN denoiser is three per-pixel MLPs (K1A 32-32-32-32-16, K2 32-32-32-16, K3 32-16-16-16),
+The OpenNR Denoiser is three per-pixel MLPs (K1A 32-32-32-32-16, K2 32-32-32-16, K3 32-16-16-16),
 7,408 parameters stored as IEEE FP16 in the exact GPU buffer layout: per layer, row-major [out][in]
 weights followed by the bias.
 
@@ -170,12 +170,12 @@ def load_input(path: str) -> bytes:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="Pack / unpack / check OpenNR Neural KPCN .kpcn weight files.")
+    ap = argparse.ArgumentParser(description="Pack / unpack / check OpenNR Denoiser .kpcn weight files.")
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("pack", help="write a .kpcn file")
     p.add_argument("input", nargs="?", help="raw FP16 .bin (14,816 bytes), .npy, .npz or .kpcn")
     p.add_argument("output", help="output .kpcn path")
-    p.add_argument("--builtin", action="store_true", help="use the built-in OpenNR Neural KPCN v1 weights")
+    p.add_argument("--builtin", action="store_true", help="use the built-in OpenNR Denoiser weights")
     u = sub.add_parser("unpack", help="extract the raw 14,816-byte FP16 payload")
     u.add_argument("input")
     u.add_argument("output")
