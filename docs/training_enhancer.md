@@ -1,6 +1,6 @@
 # OpenNR Enhancer Training and Fine-Tuning
 
-This guide explains how to train **OpenNR Enhancer** from scratch, how to fine-tune the released **OpenNR Enhancer v1** checkpoint, and how to export the result as a `.linalg` package that the plugin loads from `models/` without recompiling `OpenNR.dll`.
+This guide explains how to train **OpenNR Enhancer** from scratch, how to fine-tune the released **OpenNR Enhancer** checkpoint, and how to export the result as a `.linalg` package that the plugin loads from `models/` without recompiling `OpenNR.dll`.
 
 The script is [`tools/train_enhancer.py`](../tools/train_enhancer.py). It needs Python 3, PyTorch and NumPy.
 
@@ -8,6 +8,7 @@ The script is [`tools/train_enhancer.py`](../tools/train_enhancer.py). It needs 
 Use the OpenNR **Capture** tab in-game to record paired bursts (raster input vs ray-traced or path-traced target):
 - Required channels: **Color (HDR)**, **Depth**, **Motion vectors**.
 - Optional: the 1/8-resolution 9-channel voxel GI probe, if you have it for those frames.
+- Optional: **Reactive** and **Transparency**, useful for masking animated or translucent regions.
 - Capture consecutive frames so temporal consistency can be trained. The model is meant to run every frame, with the previous enhancer output warped by the motion vectors as history.
 
 ## 2. Dataset Format
@@ -49,7 +50,7 @@ python tools/train_enhancer.py --data dataset --out runs/enhancer --device auto 
 | `--temporal` | `0.3` | Motion-warped temporal consistency weight on the residual. |
 | `--finetune` | | Checkpoint to continue from. |
 | `--export` | | After training, export the best checkpoint to this folder. |
-| `--template` | | Released OpenNR Enhancer v1 package folder, used by export. |
+| `--template` | | Released OpenNR Enhancer package folder, used by export. |
 | `--name` | `opennr_enhancer` | Package and descriptor name. |
 
 Validation runs during training and prints a table with validation PSNR and the two flicker measures separately:
@@ -58,14 +59,16 @@ Validation runs during training and prints a table with validation PSNR and the 
 
 `ckpt_last.pt` and `ckpt_best.pt` are written to `--out`.
 
-## 5. Fine-Tuning From OpenNR Enhancer v1
-The OpenNR Enhancer v1 PyTorch checkpoint is [`models/enhancer/opennr_enhancer_v1.pt`](../models/enhancer/opennr_enhancer_v1.pt) (about 2.4 MB). It loads strictly, with no missing and no unexpected keys.
+## 5. Fine-Tuning From the Released OpenNR Enhancer
+The released OpenNR Enhancer PyTorch checkpoint is [`models/enhancer/opennr_enhancer_v1.pt`](../models/enhancer/opennr_enhancer_v1.pt) (about 2.4 MB). It loads strictly, with no missing and no unexpected keys.
 
 ```powershell
 python tools/train_enhancer.py --data dataset --out runs/enhancer_ft --finetune models/enhancer/opennr_enhancer_v1.pt --lr 5e-5 --steps 2000
 ```
 
 Use a lower learning rate than training from scratch so the released behaviour is preserved.
+
+Train in the same display domain as the plugin default, `Tonemap = 2` (None, sRGB OETF).
 
 ## 6. Export to `.linalg`
 The runtime package is the released v1 layout: `weights.bin` (U-Net weights in the GPU buffer layout), `vox_rgb_gate.bin` (`VRG1` header plus 3,937 FP32 values), `plan_linalg.txt`, `plan_plain.txt`, `io_layout.txt`, `cso/` and `cso_cs62/`.

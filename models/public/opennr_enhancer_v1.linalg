@@ -1,4 +1,4 @@
-# OpenNR Enhancer v1 (temporal neural enhancer with voxel GI probe and vox9 RGB bounce gate)
+# OpenNR Enhancer (temporal neural enhancer with voxel GI probe and coloured voxel bounce gate)
 plan=..\linalg\enhancer_v1
 tag=enhancer_v1
 vox_rgb_gate=vox_rgb_gate.bin

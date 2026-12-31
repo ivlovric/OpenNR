@@ -57,7 +57,7 @@ int main(int argc, char** argv) {
     Check(cmake.find("imgui_modern_theme.cpp") == std::string::npos && cmake.find("freetype") == std::string::npos, "unused GPL imgui_modern_theme and FreeType removed from CMakeLists.txt");
 
     // 4) Required release docs
-    for (const char* doc : { "/LICENSE", "/THIRD_PARTY_NOTICES.md", "/README.md", "/docs/training_enhancer_ft.md", "/docs/training_denoiser.md" })
+    for (const char* doc : { "/LICENSE", "/THIRD_PARTY_NOTICES.md", "/README.md", "/docs/training_enhancer.md", "/docs/training_denoiser.md" })
         Check(!ReadFile(repo + doc).empty(), std::string("doc present: ") + doc);
 
     printf(g_fail ? "V1_UI_NAMING FAIL (%d)\n" : "V1_UI_NAMING PASS\n", g_fail);

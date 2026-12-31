@@ -1,6 +1,6 @@
 # Creating Custom Diffuser Styles (`.kstyle`)
 
-This guide explains how to create your own **OpenNR Diffuser v1** style presets offline with `tools/make_kstyle.py`. No GPU is required, and no model weights are stored in this repository.
+This guide explains how to create your own **OpenNR Diffuser** style presets offline with `tools/make_kstyle.py`. No GPU is required, and no model weights are stored in this repository.
 
 ## 1. What a `.kstyle` File Is
 - A `.kstyle` file is the FLUX.2 Klein text conditioning for one prompt, precomputed ahead of time.
