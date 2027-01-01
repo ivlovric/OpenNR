@@ -84,8 +84,6 @@ Full driver guide: [opennr.dev/install](https://opennr.dev/install#drivers).
 
 To install a Diffuser model from Hugging Face, place its `.linalg` descriptor in `models/public/` and its package folder in `models/linalg/<package>/`. Styles (`.kstyle`) go into the model's `styles` folder.
 
-The OpenNR Enhancer training checkpoint for fine-tuning is also on [Hugging Face](https://huggingface.co/Ivlovric/OpenNR).
-
 ### Download everything at once
 
 **Windows PowerShell, no installation needed** (no Python required):
