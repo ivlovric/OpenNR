@@ -1,4 +1,4 @@
-// OpenNR dlssd stub: a custom OptiScaler ray-reconstruction provider (custom/OpenNR/dlssd/OpenNR_dlssd.dll).
+// OpenNR dlssd: a custom OptiScaler ray-reconstruction provider (custom/OpenNR/dlssd/OpenNR_dlssd.dll).
 // Purpose: RESEARCH PROBE. For an RR session it
 //   1) logs which NGX parameters the game passes (resources with format/size, scalars, matrix pointers),
 //   2) logs the camera matrices (WorldToViewMatrix, ViewToClipMatrix, ...) and derived camera data per frame to CSV,
@@ -46,10 +46,10 @@ namespace fs = std::filesystem;
 
 // ------------------------------------------------------------------ settings (OpenNR_dlssd.ini next to the dll)
 struct StubSettings {
-    std::wstring outDir = L"dlssd_stub_out";   // relative to the game folder; override with OutDir in OpenNR_dlssd.ini
-    int logFrames = 600;       // camera CSV rows per session
+    std::wstring outDir = L"OpenNR_dlssd_out";   // relative to the game folder; override with OutDir in OpenNR_dlssd.ini
+    int logFrames = 0;       // camera CSV rows per session
     int probeFrame2 = 120;     // second full parameter report (first one is eval #1)
-    int dumpFrame = 120;       // eval index of the G-buffer dump, 0 = off
+    int dumpFrame = 0;       // eval index of the G-buffer dump, 0 = off
     int dumpDelay = 8;         // frames to wait before reading the dump back
     int dumpSessions = 1;      // sessions that dump
     int maxSessions = 4;       // sessions that log at all
@@ -101,21 +101,24 @@ static void LoadSettings() {
 // ------------------------------------------------------------------ logging
 static std::mutex g_logMx;
 static std::wstring g_runDir; // OutDir\<yyyymmdd_hhmmss>
+static bool FileOutputEnabled() {
+    return g_set.dumpFrame > 0 || g_set.logFrames > 0;
+}
 static void Log(const char* fmt, ...) {
     char b[2048]; va_list ap; va_start(ap, fmt); vsnprintf(b, sizeof b, fmt, ap); va_end(ap);
+    if (!FileOutputEnabled() || g_runDir.empty()) return;
     std::lock_guard<std::mutex> l(g_logMx);
-    std::wstring dir = g_runDir.empty() ? g_dllDir : g_runDir;
-    FILE* f = _wfopen((dir + L"\\dlssd_stub.log").c_str(), L"a");
+    FILE* f = _wfopen((g_runDir + L"\\dlssd.log").c_str(), L"a");
     if (f) { SYSTEMTIME t; GetLocalTime(&t); fprintf(f, "%02d:%02d:%02d.%03d %s\n", t.wHour, t.wMinute, t.wSecond, t.wMilliseconds, b); fclose(f); }
 }
 static void EnsureRunDir() {
-    if (!g_runDir.empty()) return;
+    if (!FileOutputEnabled() || !g_runDir.empty()) return;
     SYSTEMTIME t; GetLocalTime(&t);
     wchar_t n[64]; swprintf(n, 64, L"%04d%02d%02d_%02d%02d%02d", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
     std::error_code ec;
     fs::path p = fs::path(g_set.outDir) / n;
     fs::create_directories(p, ec);
-    if (ec) { p = fs::path(g_dllDir) / L"dlssd_stub_out" / n; fs::create_directories(p, ec); }
+    if (ec) { p = fs::path(g_dllDir) / L"OpenNR_dlssd_out" / n; fs::create_directories(p, ec); }
     g_runDir = p.wstring();
 }
 
@@ -272,7 +275,7 @@ struct OpenNRFfx {
         ztInputs = (void (*)(uint32_t))GetProcAddress(m, "OpenNR_ZtInputs");
         Log("OpenNR provider RR input LED hook (OpenNR_ZtInputs): %s", ztInputs ? "present" : "absent");
         dll = m;
-        Log("OpenNR ffx chain: %ls (%s)", p.c_str(), loadedHere ? "loaded by the stub, env/default settings" : "already loaded by OptiScaler, menu settings");
+        Log("OpenNR ffx chain: %ls (%s)", p.c_str(), loadedHere ? "loaded by the RR provider, env/default settings" : "already loaded by OptiScaler, menu settings");
         return true;
     }
 } g_onr;
@@ -386,7 +389,7 @@ static void ProbeReport(Feature* f, const NVSDK_NGX_Parameter* P, const char* wh
     wchar_t fn[128]; swprintf(fn, 128, L"\\params_%hs.txt", when);
     FILE* o = _wfopen((f->dir + fn).c_str(), L"w");
     if (!o) return;
-    fprintf(o, "# OpenNR dlssd stub, session %d, %s, eval %llu\n# kind: catalogue type (res/mat/ptr/f32/u32/i32/?); 'present' = Get(void**) succeeded\n",
+    fprintf(o, "# OpenNR dlssd, session %d, %s, eval %llu\n# kind: catalogue type (res/mat/ptr/f32/u32/i32/?); 'present' = Get(void**) succeeded\n",
             f->session, when, (unsigned long long)f->evals);
     int present = 0, nonNullRes = 0;
     for (auto& e : kParams) {
@@ -719,7 +722,7 @@ NGX_EXPORT NVSDK_NGX_Result NVSDK_NGX_D3D12_CreateFeature(ID3D12GraphicsCommandL
         g_feats[reinterpret_cast<const NVSDK_NGX_Handle*>(&f->handleId)] = f;
     }
     *OutHandle = reinterpret_cast<NVSDK_NGX_Handle*>(&f->handleId);
-    if (f->logging) {
+    if (f->logging && FileOutputEnabled() && !g_runDir.empty()) {
         wchar_t n[32]; swprintf(n, 32, L"\\session_%02d", f->session);
         f->dir = g_runDir + n;
         std::error_code ec; fs::create_directories(f->dir, ec);
@@ -796,8 +799,8 @@ NGX_EXPORT NVSDK_NGX_Result NVSDK_NGX_D3D12_EvaluateFeature(ID3D12GraphicsComman
     if (!rw || !rh) { D3D12_RESOURCE_DESC cd{}; if (color && SafeDesc(color, &cd)) { rw = (uint32_t)cd.Width; rh = cd.Height; } }
 
     if (f->logging) {
-        if (f->evals == 1) ProbeReport(f, P, "eval_first");
-        if (g_set.probeFrame2 > 1 && f->evals == (uint64_t)g_set.probeFrame2) ProbeReport(f, P, "eval_later");
+        if (f->evals == 1 && !f->dir.empty()) ProbeReport(f, P, "eval_first");
+        if (g_set.probeFrame2 > 1 && f->evals == (uint64_t)g_set.probeFrame2 && !f->dir.empty()) ProbeReport(f, P, "eval_later");
         if (f->csv && f->evals <= (uint64_t)g_set.logFrames) {
             CsvRow(f, P, rw, rh, tms, dtms);
             if (f->evals == (uint64_t)g_set.logFrames) { fclose(f->csv); f->csv = nullptr; Log("session %d: camera.csv complete (%d rows)", f->session, g_set.logFrames); }
@@ -805,14 +808,14 @@ NGX_EXPORT NVSDK_NGX_Result NVSDK_NGX_D3D12_EvaluateFeature(ID3D12GraphicsComman
         if (f->evals == 1) {
             uint32_t sx = GetU(P, "DLSS.Input.Color.Subrect.Base.X", 0), sy = GetU(P, "DLSS.Input.Color.Subrect.Base.Y", 0);
             uint32_t ox = GetU(P, "DLSS.Output.Subrect.Base.X", 0), oy = GetU(P, "DLSS.Output.Subrect.Base.Y", 0);
-            if (sx || sy || ox || oy) Log("WARNING: non-zero subrects (colour %u,%u output %u,%u); the stub output ignores them", sx, sy, ox, oy);
+            if (sx || sy || ox || oy) Log("WARNING: non-zero subrects (colour %u,%u output %u,%u); the RR provider output ignores them", sx, sy, ox, oy);
         }
     }
     if (!color || !out) { Log("eval %llu: Color %p Output %p missing", (unsigned long long)f->evals, (void*)color, (void*)out); return NVSDK_NGX_Result_FAIL_InvalidParameter; }
 
     // Dumps are read before anything else this frame touches our heap (they only need the readback buffers).
     if (!f->dumps.empty() && f->evals >= f->dumpReadAt) ReadDumps(f);
-    if (f->dumping && f->evals == (uint64_t)g_set.dumpFrame) RecordDumps(f, InCmdList, P); // before Output is written
+    if (f->dumping && !f->dir.empty() && f->evals == (uint64_t)g_set.dumpFrame) RecordDumps(f, InCmdList, P); // before Output is written
 
     ReportRrInputs(P); // [led] every RR eval, also when the denoiser is off
     ID3D12Resource* colorIn = ZtProcess(f, InCmdList, P, color, depth, mv, rw, rh); // [zt] optional zero-training denoiser (lag 0), else the original colour
