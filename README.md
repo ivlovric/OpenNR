@@ -84,40 +84,6 @@ Full driver guide: [opennr.dev/install](https://opennr.dev/install#drivers).
 
 To install a Diffuser model from Hugging Face, place its `.linalg` descriptor in `models/public/` and its package folder in `models/linalg/<package>/`. Styles (`.kstyle`) go into the model's `styles` folder.
 
-### Download everything at once
-
-**Windows PowerShell, no installation needed** (no Python required):
-
-```powershell
-$ProgressPreference='SilentlyContinue'; [Net.ServicePointManager]::SecurityProtocol='Tls12'
-$r='Ivlovric/OpenNR'; $d="$PWD\OpenNR_models"
-foreach($f in (Invoke-RestMethod "https://huggingface.co/api/models/$r").siblings.rfilename){ $o=Join-Path $d $f; New-Item -ItemType Directory -Force (Split-Path $o) | Out-Null; Invoke-WebRequest "https://huggingface.co/$r/resolve/main/$f" -OutFile $o; $f }
-```
-
-**Alternative: Hugging Face CLI** (requires [Python](https://www.python.org/downloads/windows/) and a current `huggingface_hub`, which provides the `hf` command in place of the older `huggingface-cli`):
-
-```powershell
-pip install -U huggingface_hub
-hf download Ivlovric/OpenNR --local-dir OpenNR_models
-```
-
-To download only some files, use `--include`, for example only the styles:
-
-```powershell
-hf download Ivlovric/OpenNR --local-dir OpenNR_models --include "*.kstyle"
-```
-
-Without an existing Python installation, you can install the CLI with Hugging Face's [standalone installer](https://huggingface.co/docs/huggingface_hub/guides/cli): `irm https://hf.co/cli/install.ps1 | iex`.
-
-**Alternative: Git with Git LFS:**
-
-```powershell
-git lfs install
-git clone https://huggingface.co/Ivlovric/OpenNR OpenNR_models
-```
-
-After downloading, copy the `public` and `linalg` folders from each model folder inside `OpenNR_models\diffusers\` into your OpenNR models folder (`<game folder>\OptiScaler\custom\OpenNR\ffx\models` for OptiScaler or `<game folder>\OpenNR\models` for Standalone), merging them with the existing folders; the styles are included in each model's `linalg\<package>\styles` folder.
-
 ## Building from Source
 
 Requirements: Windows 10/11 x64, Visual Studio 2022 or newer (C++20, MASM), CMake 3.20+, and the Windows 11 SDK (for `dxc.exe`).
