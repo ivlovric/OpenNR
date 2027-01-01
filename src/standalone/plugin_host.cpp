@@ -358,23 +358,18 @@ struct OptiPluginApiV4 {
 
 static void Api_StatusFlags(const char* const* labels, const bool* on, int32_t count, int32_t columns) {
     if (!PluginHost::Get().m_inDrawCallback || !labels || !on || count <= 0) return;
-    // [capch-layout 2026-12-30] a single flag is drawn inline (dot only, width of the dot) instead of in a
-    // full-width stretch table, so a SameLine() item after it stays inside the window.
-    if (count == 1) {
+    // columns <= 0: inline dots, matching OptiScaler, so a following SameLine() checkbox stays inside the window.
+    if (columns <= 0) {
         ImDrawList* dl = ImGui::GetWindowDrawList();
         const float lineH = ImGui::GetTextLineHeight();
         const float r = (lineH * 0.28f > 3.5f) ? (lineH * 0.28f) : 3.5f;
-        ImVec2 p = ImGui::GetCursorScreenPos();
-        ImVec2 c(p.x + r + 2.0f, p.y + lineH * 0.5f);
-        if (on[0]) dl->AddCircleFilled(c, r, IM_COL32(78, 220, 100, 255), 16);
-        else dl->AddCircle(c, r, IM_COL32(140, 145, 155, 185), 16, 1.5f);
-        const char* lbl = labels[0] ? labels[0] : "";
-        const float lblW = lbl[0] ? (ImGui::CalcTextSize(lbl).x + 4.0f) : 0.0f;
-        ImGui::Dummy(ImVec2(r * 2.0f + 6.0f + lblW, lineH));
-        if (lbl[0]) {
-            ImGui::SameLine(0.0f, 2.0f);
-            if (on[0]) ImGui::TextUnformatted(lbl);
-            else ImGui::TextDisabled("%s", lbl);
+        for (int32_t i = 0; i < count; ++i) {
+            if (i > 0) ImGui::SameLine(0.0f, 0.0f);
+            ImVec2 p = ImGui::GetCursorScreenPos();
+            ImVec2 c(p.x + r + 2.0f, p.y + lineH * 0.5f);
+            if (on[i]) dl->AddCircleFilled(c, r, IM_COL32(78, 220, 100, 255), 16);
+            else dl->AddCircle(c, r, IM_COL32(140, 145, 155, 185), 16, 1.5f);
+            ImGui::Dummy(ImVec2(r * 2.0f + 6.0f, lineH));
         }
         return;
     }

@@ -94,7 +94,7 @@ static void GbSrv(ID3D12Device* d, ID3D12Resource* r, D3D12_CPU_DESCRIPTOR_HANDL
 }
 
 struct Cfg {
-    char outDir[260] = "OpenNR_captures";
+    char outDir[260] = "captures";   // resolved under the OpenNR data folder when unset
     int burstTag = 0, intervalMs = 250, scale = 1, avgFrames = 8, zipLevel = 1, workers = 0, startDelayS = 3;
     bool half = true, mvExtra = false, disableNet = true, osd = true, hotkeys = true;
     float mvMul = 1.0f;                       // extra multiplier on the game MV (1 = metadata as given)
@@ -117,7 +117,24 @@ static double NowMs() { static LARGE_INTEGER f = [] { LARGE_INTEGER x; QueryPerf
 static std::string ExeName() { wchar_t p[MAX_PATH]; GetModuleFileNameW(nullptr, p, MAX_PATH); return fs::path(p).stem().string(); }
 static std::string StampCompact() { char ts[32]; std::time_t t = std::time(nullptr); std::tm lt{}; localtime_s(&lt, &t); std::strftime(ts, sizeof ts, "%Y%m%d_%H%M%S", &lt); return ts; }
 static std::string StampIso() { char ts[32]; std::time_t t = std::time(nullptr); std::tm lt{}; localtime_s(&lt, &t); std::strftime(ts, sizeof ts, "%Y-%m-%dT%H:%M:%S", &lt); return ts; }
-static double DiskFreeGB(const fs::path& p) { std::error_code e; auto sp = fs::space(p.root_path().empty() ? p : p.root_path(), e); return e ? -1.0 : double(sp.available) / 1073741824.0; }
+// Query the nearest existing directory without creating the capture folder. Relative paths resolve against the current directory.
+static double DiskFreeGB(const fs::path& p) {
+    if (p.empty()) return -1.0;
+    std::error_code e;
+    fs::path cur = fs::absolute(p, e);
+    if (e || cur.empty()) cur = p;
+    while (!cur.empty()) {
+        const bool dir = fs::is_directory(cur, e);
+        if (!e && dir) {
+            const auto sp = fs::space(cur, e);
+            if (!e) return double(sp.available) / 1073741824.0;
+        }
+        fs::path parent = cur.parent_path();
+        if (parent == cur) break;
+        cur = std::move(parent);
+    }
+    return -1.0;
+}
 static double RamFreeGB() { MEMORYSTATUSEX m{ sizeof m }; return GlobalMemoryStatusEx(&m) ? double(m.ullAvailPhys) / 1073741824.0 : -1.0; }
 static std::string JsonEsc(const std::string& s) { std::string o; for (char c : s) { if (c == '"' || c == '\\') { o += '\\'; o += c; } else if ((unsigned char)c < 0x20) o += ' '; else o += c; } return o; }
 static float F16(uint16_t h) { uint32_t s = (h & 0x8000u) << 16, e = (h >> 10) & 0x1f, m = h & 0x3ff, x;
@@ -1037,7 +1054,11 @@ static void HotkeyMain() {
 static void LoadSettings() {
     if (!g_api) return;
     Cfg c;
-    g_api->GetString(g_plugin, "CaptureOutputDir", c.outDir, sizeof c.outDir, "OpenNR_captures");
+    {
+        std::string def = g_dllDir.empty() ? std::string("captures") : (fs::path(g_dllDir) / "captures").string();
+        g_api->GetString(g_plugin, "CaptureOutputDir", c.outDir, sizeof c.outDir, def.c_str());
+        if (c.outDir[0] == '\0' || strcmp(c.outDir, "OpenNR_captures") == 0) snprintf(c.outDir, sizeof c.outDir, "%s", def.c_str());
+    }
     c.burstTag = std::clamp(g_api->GetInt(g_plugin, "CaptureBurstTag", 0), 0, 2);
     c.intervalMs = std::clamp(g_api->GetInt(g_plugin, "CaptureIntervalMs", 250), 16, 10000);
     c.scale = std::clamp(g_api->GetInt(g_plugin, "CaptureScale", 1), 1, 8);
@@ -1079,15 +1100,18 @@ static void DrawPanel() {   // [intab] "Capture" page inside the OpenNR tab: sim
     const bool rec = g_recording.load(), busy = g_busy.load();
     const bool burstOn = g_s.kind == 0 && !g_s.stopping && rec;
     const double fg = DiskFreeGB(fs::path(c.outDir));
+    char diskText[64];
+    if (fg < 0) snprintf(diskText, sizeof diskText, "disk: unknown");
+    else snprintf(diskText, sizeof diskText, "disk %.0f GB free", fg);
     char b[400];
     // 1) status
     if (burstOn) {
-        snprintf(b, sizeof b, "REC  %s  |  %d saved  |  %d dropped  |  %.0f s  |  disk %.0f GB free", g_s.tag.c_str(), g_saved.load(), g_dropped.load(), (NowMs() - g_s.t0) / 1000.0, fg);
+        snprintf(b, sizeof b, "REC  %s  |  %d saved  |  %d dropped  |  %.0f s  |  %s", g_s.tag.c_str(), g_saved.load(), g_dropped.load(), (NowMs() - g_s.t0) / 1000.0, diskText);
         a->TextColored(1, 0.3f, 0.25f, 1, b);
     } else if (busy) {
-        snprintf(b, sizeof b, "%s  |  disk %.0f GB free", OsdText().c_str(), fg); a->TextColored(1, 0.8f, 0.2f, 1, b);
+        snprintf(b, sizeof b, "%s  |  %s", OsdText().c_str(), diskText); a->TextColored(1, 0.8f, 0.2f, 1, b);
     } else {
-        snprintf(b, sizeof b, "Ready (idle)  |  disk %.0f GB free", fg); a->TextColored(0.4f, 0.9f, 0.4f, 1, b);
+        snprintf(b, sizeof b, "Ready (idle)  |  %s", diskText); a->TextColored(0.4f, 0.9f, 0.4f, 1, b);
     }
     { const std::string st = Status(); if (!st.empty()) a->TextDisabled(st.c_str()); }
     {   // [posecap] pose source status
@@ -1138,20 +1162,21 @@ static void DrawPanel() {   // [intab] "Capture" page inside the OpenNR tab: sim
         a->SameLine(); snprintf(b, sizeof b, "Recording %d of %d supplied channels", nRec, nAv); a->TextDisabled(b);
         // [v1-ux] Compact 2-column channel grid (LED dot + checkbox + short label; EXR layer in tooltip)
         auto drawChCell = [&](int i) {
-            // [capch-layout 2026-12-30] Do not draw the LED through ApiStatusFlags: both the Standalone and the
-            // OptiScaler StatusFlags open a full-width table for the item, so the SameLine() checkbox that follows
-            // landed past the right edge of the window (only the dots were visible). Draw the dot inline instead.
-            if (ImGui::GetCurrentContext()) {
-                ImDrawList* dl = ImGui::GetWindowDrawList();
-                const float frameH = ImGui::GetFrameHeight();
-                const float r = 4.0f;
-                const ImVec2 p0 = ImGui::GetCursorScreenPos();
-                const ImVec2 ctr(p0.x + r + 1.0f, p0.y + frameH * 0.5f);
-                if (av[i]) dl->AddCircleFilled(ctr, r, IM_COL32(78, 220, 100, 255), 16);
-                else dl->AddCircle(ctr, r, IM_COL32(140, 145, 155, 185), 16, 1.5f);
-                ImGui::Dummy(ImVec2(r * 2.0f + 3.0f, frameH));
-            } else if (av[i]) a->TextColored(0.31f, 0.86f, 0.39f, 1.0f, "(*)"); else a->TextDisabled("( )");
-            // no ImGui context in this module: the text marker above is inline, so the checkbox stays on the same line
+            // Use the same host-drawn LEDs as Inputs. Inline mode (columns = 0) keeps the checkbox beside the dot.
+            const char* ledLabel = "";
+            const bool ledOn = av[i];
+            if (!DrawStatusLeds(a, &ledLabel, &ledOn, 1, 0)) {
+                if (ImGui::GetCurrentContext()) {
+                    ImDrawList* dl = ImGui::GetWindowDrawList();
+                    const float frameH = ImGui::GetFrameHeight();
+                    const float r = 4.0f;
+                    const ImVec2 p0 = ImGui::GetCursorScreenPos();
+                    const ImVec2 ctr(p0.x + r + 1.0f, p0.y + frameH * 0.5f);
+                    if (av[i]) dl->AddCircleFilled(ctr, r, IM_COL32(78, 220, 100, 255), 16);
+                    else dl->AddCircle(ctr, r, IM_COL32(140, 145, 155, 185), 16, 1.5f);
+                    ImGui::Dummy(ImVec2(r * 2.0f + 3.0f, frameH));
+                } else if (av[i]) a->TextColored(0.31f, 0.86f, 0.39f, 1.0f, "(*)"); else a->TextDisabled("( )");
+            }
             a->SameLine();
             a->Disabled(!av[i] || busy);
             snprintf(b, sizeof b, "%s##capch%d", kChLabel[i], i);
