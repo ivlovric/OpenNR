@@ -42,6 +42,18 @@ inline uint32_t ResolveRealGpuVendor(uint32_t dxgiVendor, uint32_t kmtVendor, bo
 }
 
 // Pure shader-selection policy: depends on queried LinAlg shapes first, vendor second.
+// Focal attention vendor choice.
+// NVIDIA flash_attn_focal_i8_nvidia uses I8 16x32x16 Wave32, so it must not depend on I8 8x32x16.
+// Intel flash_attn_focal_i8 uses I8 8x32x16 and stays behind the existing M=8 gate.
+inline bool NvidiaFocalShapeOk(const LinAlgShapeCaps& caps) {
+    return !caps.probed || caps.i8_16x32x16;
+}
+inline const char* PreferredFocalAttnShader(uint32_t vendorId, bool wantNvShaders, const LinAlgShapeCaps& caps, const DiffuserShaderPlan& plan) {
+    if (wantNvShaders) return NvidiaFocalShapeOk(caps) ? "flash_attn_focal_i8_nvidia.cso" : "flash_attn_focal_i8_portable.cso";
+    if (vendorId == 0x8086u && !plan.preferPortableI8) return "flash_attn_focal_i8.cso";
+    return "flash_attn_focal_i8_portable.cso";
+}
+
 inline DiffuserShaderPlan SelectDiffuserShaderPlan(uint32_t realVendor, const LinAlgShapeCaps& caps, bool allowLegacyIntel = true) {
     DiffuserShaderPlan p{};
     const bool m8F16Ok = !caps.probed || caps.f16_8x16x16;

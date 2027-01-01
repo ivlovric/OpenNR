@@ -148,5 +148,27 @@ int main(int argc, char** argv) {
               "AMD does not select Intel fast shaders");
     }
     printf(g_fail ? "GPU_VENDOR_AND_SHADER_PLAN FAIL (%d)\n" : "GPU_VENDOR_AND_SHADER_PLAN PASS\n", g_fail);
+
+    // RTX 4090: I8 8x32x16 unsupported, I8 16x32x16 supported. NVIDIA focal uses 16x32x16.
+    {
+        LinAlgShapeCaps rtx4090{};
+        rtx4090.probed = true;
+        rtx4090.f16_8x16x16 = false; rtx4090.f16_16x16x16 = true;
+        rtx4090.i8_8x32x16 = false; rtx4090.i8_16x32x16 = true; rtx4090.i8_32x32x32 = true;
+        auto plan = SelectDiffuserShaderPlan(0x10DEu, rtx4090);
+        Check(plan.preferPortableI8, "RTX 4090 capability list sets the M=8 INT8 portable gate");
+        const char* focal = PreferredFocalAttnShader(0x10DEu, true, rtx4090, plan);
+        Check(std::string(focal) == "flash_attn_focal_i8_nvidia.cso",
+              "RTX 4090 selects flash_attn_focal_i8_nvidia.cso");
+        LinAlgShapeCaps b580{};
+        b580.probed = true;
+        b580.f16_8x16x16 = true; b580.f16_16x16x16 = true;
+        b580.i8_8x32x16 = true; b580.i8_16x32x16 = true; b580.i8_32x32x32 = true;
+        auto bplan = SelectDiffuserShaderPlan(0x8086u, b580);
+        const char* bfocal = PreferredFocalAttnShader(0x8086u, false, b580, bplan);
+        Check(std::string(bfocal) == "flash_attn_focal_i8.cso",
+              "B580 still selects Intel flash_attn_focal_i8.cso");
+    }
+
     return g_fail ? 1 : 0;
 }

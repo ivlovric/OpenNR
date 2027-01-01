@@ -1136,7 +1136,7 @@ struct EnhCase {
 
 static void RunEnh(Gpu& g, Shaders& s, const EnhCase& rc, const Peaks& pk, int warmup, int passes, std::vector<std::string>& psoLog, ElementRow& e) {
     e.network = "OpenNR Enhancer"; e.name = rc.name; e.priority = rc.priority;
-    bool fallback = !s.sm610 || (s.preferPortable && (rc.spec.W % 16 != 0));
+    bool fallback = !s.sm610;
     char sh[96];
     snprintf(sh, sizeof(sh), "%ux%u %u-%u s%u", rc.spec.H, rc.spec.W, rc.spec.Cin, rc.spec.Cout, rc.spec.stride);
     e.shape = sh;

@@ -17,11 +17,11 @@ int main(int argc, char** argv) {
 
     // Mocked statuses
     LinAlgUiStatus unknown;                                   // not queried yet
-    LinAlgUiStatus tier0{ true, 0, true };                    // driver reports tier 0 -> cs_6_2 fallback
+    LinAlgUiStatus tier0{ true, 0, true, false };                    // driver reports tier 0 -> cs_6_2 fallback
     LinAlgUiStatus tier0b{ true, 0, false };                  // tier 0 even if fallback flag not set
-    LinAlgUiStatus tier1{ true, 1, false };                   // LinAlg tier 1, SM 6.10 path
-    LinAlgUiStatus tier2{ true, 2, false };
-    LinAlgUiStatus tier1Fallback{ true, 1, true };            // tier > 0 but SM 6.10 PSO failed -> cs_6_2
+    LinAlgUiStatus tier1{ true, 1, false, true };                   // LinAlg tier 1, SM 6.10 path
+    LinAlgUiStatus tier2{ true, 2, false, true };
+    LinAlgUiStatus tier1Fallback{ true, 1, true, true };            // tier > 0 but SM 6.10 PSO failed -> cs_6_2
 
     Check(LinAlgSlowModeNotice(unknown) == nullptr, "status unknown: no slow-mode notice");
     Check(Has(LinAlgSlowModeNotice(tier0), "Slow mode: GPU driver has no SM 6.10 LinAlg"), "tier 0: slow-mode notice shown");
@@ -33,13 +33,13 @@ int main(int argc, char** argv) {
     Check(LinAlgDiffuserNotice(tier1Fallback, true) == nullptr, "tier 1 + cs_6_2 fallback + diffuser: no false driver-missing diffuser notice");
     Check(LinAlgStatusOverride(tier1Fallback, true, "load failed: klein (see OpenNR.log)") == nullptr, "tier 1 + cs_6_2 fallback: does NOT override real load failure");
 
-    Check(Has(LinAlgDiffuserNotice(tier0, true), "Diffuser needs SM 6.10 LinAlg (see install guide)"), "tier 0 + diffuser selected: diffuser notice shown");
+    Check(Has(LinAlgDiffuserNotice(tier0, true), "Diffuser unavailable: requires SM 6.10 LinAlg. Select the Enhancer to continue."), "tier 0 + diffuser selected: diffuser notice shown");
     Check(LinAlgDiffuserNotice(tier0, false) == nullptr, "tier 0 + enhancer selected: no diffuser notice");
     Check(LinAlgDiffuserNotice(tier1, true) == nullptr, "tier 1 + diffuser selected: no diffuser notice");
     Check(LinAlgDiffuserNotice(unknown, true) == nullptr, "status unknown + diffuser selected: no diffuser notice");
 
     const char* st = "load failed (LinAlg in-process): klein_diffuser_4d8s (see OpenNR.log)";
-    Check(Has(LinAlgStatusOverride(tier0, true, st), "Diffuser needs SM 6.10 LinAlg"), "tier 0 + diffuser load failed: status replaced");
+    Check(Has(LinAlgStatusOverride(tier0, true, st), "Diffuser unavailable: requires SM 6.10 LinAlg"), "tier 0 + diffuser load failed: status replaced");
     Check(LinAlgStatusOverride(tier0, false, st) == nullptr, "tier 0 + enhancer load failed: status unchanged");
     Check(LinAlgStatusOverride(tier1, true, st) == nullptr, "tier 1 + diffuser load failed: status unchanged");
     Check(LinAlgStatusOverride(tier0, true, "running (LinAlg in-process, HLSL cs_6_2)") == nullptr, "tier 0 + diffuser running status: unchanged");

@@ -60,10 +60,10 @@ op E3.1.a L 12_E3_1_a_linalg.cso 1020 1203240960
 op E3.1.b+ae3 L 13_E3_1_b_ae3_linalg.cso 1020 1270087680
 op down4 P 14_down4_plain.cso 765 451215360
 op B.0.dw+ln H 15_B_0_dw_ln.cso 2040 132387840
-op B.0.p1 P 16_B_0_p1_plain.cso 3060 300810240
+op B.0.p1 L 16_B_0_p1_linalg.cso 765 300810240
 op B.0.p2 P 17_B_0_p2_plain.cso 765 300810240
 op B.1.dw+ln H 18_B_1_dw_ln.cso 2040 132387840
-op B.1.p1 P 19_B_1_p1_plain.cso 3060 300810240
+op B.1.p1 L 19_B_1_p1_linalg.cso 765 300810240
 op B.1.p2 P 20_B_1_p2_plain.cso 765 300810240
 op ctx.sum H 21_ctx_sum.cso 60 0
 op ctx H 22_ctx.cso 1 0

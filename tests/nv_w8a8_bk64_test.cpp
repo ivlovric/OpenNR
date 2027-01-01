@@ -42,8 +42,8 @@ int main(int argc, char** argv) {
     Check(de.find("UINT vendorId = ResolveRealGpuVendor(dxgiVendorId, physVendorId, physVendorValid);") != std::string::npos,
           "vendorId comes from ResolveRealGpuVendor (physical adapter, not spoofed DXGI)");
 
-    const std::string kNew = "wantNvShaders && mkPso(\"cso\\\\\", \"linear_w8a8_nv_m32_128x128_bk64_sb.cso\", pLin8)";
-    const std::string kOld = "wantNvShaders && mkPso(\"cso\\\\\", \"linear_w8a8_nv_m32_64x128_db.cso\", pLin8)";
+    const std::string kNew = "wantNvShaders && nvBk64Shapes && mkPso(\"cso\\\\\", \"linear_w8a8_nv_m32_128x128_bk64_sb.cso\", pLin8)";
+    const std::string kOld = "wantNvShaders && nvDbShapes && mkPso(\"cso\\\\\", \"linear_w8a8_nv_m32_64x128_db.cso\", pLin8)";
     const size_t pNew = de.find(kNew);
     const size_t pOld = de.find(kOld);
     Check(pNew != std::string::npos, "new NVIDIA W8A8 shader linear_w8a8_nv_m32_128x128_bk64_sb.cso is wired behind wantNvShaders");

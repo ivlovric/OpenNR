@@ -5,6 +5,9 @@
 // Runs directly on the unwrapped native ID3D12Device (no OpenNR_LinAlgHost.exe, no shared handles,
 // zero ONNX / PyTorch runtime dependency).
 #pragma once
+#include <map>
+#include <set>
+#include <mutex>
 #include <windows.h>
 #include <d3d12.h>
 #include <dxgi1_6.h>
@@ -154,6 +157,51 @@ struct State {
 
 static State g_st;
 
+static std::mutex g_diffCapsMx;
+static std::map<ID3D12Device*, bool> g_diffDeviceCaps;
+static std::set<std::wstring> g_diffUnsupported;
+
+static bool SupportsDiffuser(bool forceHlsl, HRESULT hs, const D3D12_FEATURE_DATA_SHADER_MODEL& sm,
+                             HRESULT hl, const D3D12_FEATURE_DATA_LINEAR_ALGEBRA_SUPPORT& la) {
+    return !forceHlsl && SUCCEEDED(hs) && sm.HighestShaderModel >= (D3D_SHADER_MODEL)0x6A &&
+           SUCCEEDED(hl) && la.LinearAlgebraTier > 0;
+}
+
+static bool QueryDiffuserDevice(ID3D12Device* dev) {
+    if (!dev) return false;
+    D3D12_FEATURE_DATA_SHADER_MODEL sm{};
+    sm.HighestShaderModel = (D3D_SHADER_MODEL)0x6A;
+    const HRESULT hs = dev->CheckFeatureSupport(D3D12_FEATURE_SHADER_MODEL, &sm, sizeof sm);
+    D3D12_FEATURE_DATA_LINEAR_ALGEBRA_SUPPORT la{};
+    const HRESULT hl = dev->CheckFeatureSupport(D3D12_FEATURE_LINEAR_ALGEBRA_SUPPORT, &la, sizeof la);
+    char fenv[8] = {};
+    const bool forceHlsl = GetEnvironmentVariableA("OPENNR_FORCE_HLSL", fenv, sizeof fenv) > 0 && fenv[0] == '1';
+    return SupportsDiffuser(forceHlsl, hs, sm, hl, la);
+}
+
+static bool DeviceSupportsDiffuser(ID3D12Device* dev, bool cached = true) {
+    if (!dev) return false;
+    std::lock_guard<std::mutex> l(g_diffCapsMx);
+    auto it = g_diffDeviceCaps.find(dev);
+    if (cached && it != g_diffDeviceCaps.end()) return it->second;
+    const bool ok = QueryDiffuserDevice(dev);
+    g_diffDeviceCaps[dev] = ok;
+    return ok;
+}
+
+static void SetDiffuserUnsupported(const std::wstring& path, bool unsupported) {
+    std::lock_guard<std::mutex> l(g_diffCapsMx);
+    if (unsupported) g_diffUnsupported.insert(path); else g_diffUnsupported.erase(path);
+}
+static bool DiffuserShaderUnavailable(const std::wstring& path) {
+    std::lock_guard<std::mutex> l(g_diffCapsMx);
+    return g_diffUnsupported.count(path) != 0;
+}
+static void ClearDiffuserUnsupported() {
+    std::lock_guard<std::mutex> l(g_diffCapsMx);
+    g_diffUnsupported.clear();
+}
+
 static std::string U8(const std::wstring& w) {
     char a[1100];
     WideCharToMultiByte(CP_UTF8, 0, w.c_str(), -1, a, sizeof a, nullptr, nullptr);
@@ -265,7 +313,8 @@ static bool EnsureInit(ID3D12Device* natDev, std::string& logOut) {
     char fenv[8] = {};
     const bool forceHlsl = GetEnvironmentVariableA("OPENNR_FORCE_HLSL", fenv, sizeof fenv) > 0 && fenv[0] == '1';
     g_st.laTier = SUCCEEDED(hl) ? (unsigned)la.LinearAlgebraTier : 0u; g_st.laKnown = true;   // [linalg-notice]
-    g_st.hasSm610 = !forceHlsl && SUCCEEDED(hs) && sm.HighestShaderModel >= (D3D_SHADER_MODEL)0x6A && SUCCEEDED(hl) && la.LinearAlgebraTier > 0;
+    g_st.hasSm610 = SupportsDiffuser(forceHlsl, hs, sm, hl, la);
+    { std::lock_guard<std::mutex> l(g_diffCapsMx); g_diffDeviceCaps[natDev] = g_st.hasSm610; }
     std::string shapeLog;
     g_st.shapeCaps = g_st.hasSm610 ? QueryLinAlgShapeCaps(g_st.dev.Get(), shapeLog) : LinAlgShapeCaps{};
     uint32_t dxgiVid = 0, kmtVid = 0;
@@ -338,6 +387,14 @@ static bool LoadNetInternal(const std::wstring& path, std::unique_ptr<Net>& out,
     if (kv.count("type") && (kv["type"] == "flux2_diffuser" || kv["type"] == "flux2_diffuser_hist")) {
         N->isDiffuser = true;
         N->isDiffuserHist = (kv["type"] == "flux2_diffuser_hist");
+        if (!g_st.hasSm610) {
+            AppendMsg(logOut, "diffuser disabled: SM 6.10 LinAlg is not available");
+            return false;
+        }
+        if (DiffuserShaderUnavailable(path)) {
+            AppendMsg(logOut, "diffuser disabled: SM 6.10 shaders are unavailable");
+            return false;
+        }
         N->W = 1920; N->H = 1080; N->voxC = 9;
         N->outB = 3ull * 1920ull * 1080ull * 4ull;
         N->diff = std::make_unique<DiffuserEngine>();
@@ -355,6 +412,7 @@ static bool LoadNetInternal(const std::wstring& path, std::unique_ptr<Net>& out,
         }
         std::string derr;
         if (!N->diff->Load(g_st.dev.Get(), g_st.q.Get(), g_st.ca.Get(), g_st.cl.Get(), g_st.f.Get(), g_st.fv, g_st.ev, pd, g_st.hasSm610, derr, isCancelled, cancelledOut)) {
+            if (derr == kDiffuserSm610Required) SetDiffuserUnsupported(path, true);
             AppendMsg(logOut, "diffuser load failed (%s): %s", pd.c_str(), derr.c_str());
             return false;
         }
@@ -875,6 +933,10 @@ static bool Run(const std::wstring& path, int W, int H,
     }
     Net& N = *g_st.net;
     if (N.isDiffuser) {
+        if (!g_st.hasSm610 || !N.diff || !N.diff->useSm610 || DiffuserShaderUnavailable(path)) {
+            AppendMsg(logOut, "diffuser disabled: SM 6.10 LinAlg is not available");
+            return false;
+        }
         if (W <= 0 || H <= 0 || W > 1920 || H > 1080 || !outDelta) {
             AppendMsg(logOut, "run: bad diffuser args %dx%d (max 1920x1080)", W, H);
             return false;
@@ -1097,6 +1159,7 @@ static LinAlgUiStatus UiLinAlgStatus(ID3D12Device* probeDev) {
     LinAlgUiStatus s;
     if (g_st.initialized && g_st.laKnown) {
         s.known = true;
+        s.deviceSm610 = g_st.hasSm610;
         s.tier = g_st.laTier;
         s.cs62Fallback = !g_st.hasSm610 || (g_st.net && !g_st.net->usedSm610);
         return s;
@@ -1111,6 +1174,7 @@ static LinAlgUiStatus UiLinAlgStatus(ID3D12Device* probeDev) {
     const bool forceHlsl = GetEnvironmentVariableA("OPENNR_FORCE_HLSL", fenv, sizeof fenv) > 0 && fenv[0] == '1';
     const bool has = !forceHlsl && SUCCEEDED(hs) && sm.HighestShaderModel >= (D3D_SHADER_MODEL)0x6A && SUCCEEDED(hl) && la.LinearAlgebraTier > 0;
     s.known = true;
+    s.deviceSm610 = has;
     s.tier = SUCCEEDED(hl) ? (unsigned)la.LinearAlgebraTier : 0u;
     s.cs62Fallback = !has;
     return s;

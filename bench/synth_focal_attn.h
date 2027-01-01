@@ -63,14 +63,17 @@ static bool EnsureFocalShaders(Gpu& g, Shaders& s) {
     s.focalPool = LoadPso(g, rs, Cso(s, "cso", "focal_pool_kv.cso"), nullptr, &s.focalReason);
     if (!s.focalQuant || !s.focalPool) return false;
 
-    // Same focal selection as the plugin: vendor shader unless the INT8 8x32x16 gate selects portable.
+    // Same focal selection as the plugin: NVIDIA focal requires I8 16x32x16; Intel focal requires I8 8x32x16.
     const char* primary = nullptr;
     std::string gateNote;
     if (!s.forcePortableFocal) {
         if (s.vendor == 0x8086) primary = "flash_attn_focal_i8.cso";
         else if (s.vendor == 0x10DE) primary = "flash_attn_focal_i8_nvidia.cso";
     }
-    if (primary && s.plan.preferPortableI8) {
+    if (primary && s.vendor == 0x10DE && s.caps.probed && !s.caps.i8_16x32x16) {
+        gateNote = std::string("plugin uses spec-portable focal shader because NVIDIA focal attention requires I8 16x32x16");
+        primary = nullptr;
+    } else if (primary && s.vendor != 0x10DE && s.plan.preferPortableI8) {
         gateNote = std::string("plugin uses spec-portable focal shader because its focal selection requires I8 8x32x16 for ") + primary;
         primary = nullptr;
     } else if (primary) {

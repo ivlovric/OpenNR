@@ -34,6 +34,8 @@ struct DiffuserTaefSkip {
 
 struct DiffuserLin { uint32_t buf, wOff, sOff, N, K; uint32_t gsOff = 0; };
 
+static const char* const kDiffuserSm610Required = "Diffuser requires SM 6.10 LinAlg";
+
 struct DiffuserEngine {
     using ComPtrRes = Microsoft::WRL::ComPtr<ID3D12Resource>;
     std::string pkgDir;
@@ -263,6 +265,7 @@ struct DiffuserEngine {
               ID3D12Fence* fence, uint64_t& fv, HANDLE ev, const std::string& dir, bool wantSm610, std::string& err,
               const std::function<bool()>& isCancelled = {}, bool* cancelledOut = nullptr) {
         pkgDir = dir; if (!pkgDir.empty() && pkgDir.back() != '\\' && pkgDir.back() != '/') pkgDir += "\\";
+        if (!wantSm610) { err = kDiffuserSm610Required; return false; }
         useSm610 = wantSm610;
         useW8A8 = false;
         curResMode = -1;
@@ -596,10 +599,8 @@ struct DiffuserEngine {
                 bool okP = okQ && mkPso("cso\\", "focal_pool_kv.cso", psoFocalPoolKv, &fm);
                 bool okA = false;
                 std::vector<const char*> focalChoices;
-                if (!plan.preferPortableI8) {
-                    if (wantNvShaders) focalChoices.push_back("flash_attn_focal_i8_nvidia.cso");
-                    else if (vendorId == 0x8086) focalChoices.push_back("flash_attn_focal_i8.cso");
-                }
+                const char* focalPrimary = PreferredFocalAttnShader(vendorId, wantNvShaders, shapeCaps, plan);
+                if (std::strcmp(focalPrimary, "flash_attn_focal_i8_portable.cso") != 0) focalChoices.push_back(focalPrimary);
                 focalChoices.push_back("flash_attn_focal_i8_portable.cso");
                 if (okP) {
                     for (const char* choice : focalChoices) {
@@ -683,10 +684,18 @@ struct DiffuserEngine {
                     std::string gotW8;
                     // NVIDIA W8A8 order: m32 128x128 BK=64 single-buffer (Bench 3.2.0 winner), then m32 64x128 double-buffer,
                     // then portable SM 6.10, then the cs_6_2 linear below.
-                    if (wantNvShaders && mkPso("cso\\", "linear_w8a8_nv_m32_128x128_bk64_sb.cso", pLin8)) {
+                    // bk64 loads K in steps of 64 and writes 128-wide N tiles without an N tail check.
+                    // The 64x128 fallback steps K by 32, but still uses 128-wide N tiles.
+                    bool nvBk64Shapes = true, nvDbShapes = true;
+                    for (const auto& kvLin : lin) {
+                        if ((kvLin.second.N % 128u) != 0u) { nvBk64Shapes = false; nvDbShapes = false; }
+                        if ((kvLin.second.K % 64u) != 0u) nvBk64Shapes = false;
+                        if ((kvLin.second.K % 32u) != 0u) nvDbShapes = false;
+                    }
+                    if (wantNvShaders && nvBk64Shapes && mkPso("cso\\", "linear_w8a8_nv_m32_128x128_bk64_sb.cso", pLin8)) {
                         gotW8 = "linear_w8a8_nv_m32_128x128_bk64_sb.cso";
                         linTileM = 128u; linTileN = 128u;
-                    } else if (wantNvShaders && mkPso("cso\\", "linear_w8a8_nv_m32_64x128_db.cso", pLin8)) {
+                    } else if (wantNvShaders && nvDbShapes && mkPso("cso\\", "linear_w8a8_nv_m32_64x128_db.cso", pLin8)) {
                         gotW8 = "linear_w8a8_nv_m32_64x128_db.cso";
                         linTileM = 64u; linTileN = 128u;
                     } else if (plan.preferPortableI8 || wantNvShaders) {
@@ -704,15 +713,13 @@ struct DiffuserEngine {
                     }
                 }
             }
-            // If every SM 6.10 linear failed, upgrade cs_6_2 fallback linear to 64x64 tile
+            // Diffusion must use SM 6.10 matrix kernels; never fall back to cs_6_2 diffusion.
             if (!useW8A8 && !baseLinIsSm610) {
-                Microsoft::WRL::ComPtr<ID3D12PipelineState> pLin64;
-                if (mkPso("cso_cs62\\", "linear_64x64.cso", pLin64)) {
-                    psoLin = pLin64; cs62Tile = 64u; selectedLinCso = "cso_cs62/linear_64x64.cso";
-                }
+                if (!checkCancel()) err = kDiffuserSm610Required;
+                return false;
             }
-            // Reflect whether any SM 6.10 kernel actually loaded
-            useSm610 = baseLinIsSm610 || useW8A8 || (psoConvSm610 != nullptr) || (psoAttn128 != nullptr) || (psoAttn128I8 != nullptr);
+            // Diffusion uses SM 6.10 linear kernels.
+            useSm610 = baseLinIsSm610 || useW8A8;
         } else {
             bool allowW4 = (getenv("OPENNR_DIFFUSER_NO_W4A8") == nullptr) && (getenv("OPENNR_DIFFUSER_W4A8") != nullptr);
             Microsoft::WRL::ComPtr<ID3D12PipelineState> pLin4cs, pQ4, pRep4, pLin64;
@@ -1159,6 +1166,7 @@ struct DiffuserEngine {
 
     bool SetResolution(int mode, ID3D12Device* dev, ID3D12CommandQueue* q, ID3D12CommandAllocator* ca,
                        ID3D12GraphicsCommandList* cl, ID3D12Fence* fence, uint64_t& fv, HANDLE ev) {
+        if (!useSm610) return false;
         mode = std::clamp(mode, 0, 5);
         if (mode == curResMode) return true;
         if (origRopeCos.empty() || origRopeSin.empty() || origNoise.empty()) return false;
@@ -1669,6 +1677,7 @@ struct DiffuserEngine {
                         ID3D12Fence* fence, uint64_t& fv, HANDLE ev, ID3D12Resource* rgbSrc, ID3D12Resource* depSrc,
                         uint32_t srcW = 1920, uint32_t srcH = 1080,
                         ID3D12Resource* histMvSrc = nullptr, ID3D12Resource* hasSrc = nullptr, bool resetHist = false) {
+        if (!useSm610) return false;
         if (resetHist) { hasPrevLat = false; forceHistReset = true; }
         if (rgbSrc || depSrc) {
             TransBuf(cl, b[4].Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COPY_DEST);
@@ -1880,6 +1889,7 @@ struct DiffuserEngine {
                          ID3D12Fence* fIn, uint64_t waitIn, ID3D12Fence* fOut, uint64_t sigOut,
                          bool outputAsDelta, double& totalGpuMs, ID3D12QueryHeap* qh, ID3D12Resource* tsBuf, uint64_t tsFreq,
                          uint32_t srcW = 1920, uint32_t srcH = 1080) {
+        if (!useSm610) return false;
         totalGpuMs = 0.0;
         uint32_t mImg = aux.at("mod_img"), mTxt = aux.at("mod_txt"), mSng = aux.at("mod_sng");
         auto beginCl = [&](int idx) -> ID3D12GraphicsCommandList* {
@@ -1945,6 +1955,7 @@ struct DiffuserEngine {
                     ID3D12Fence* fIn, uint64_t waitIn, ID3D12Fence* fOut, uint64_t sigOut,
                     bool outputAsDelta, double& totalGpuMs, ID3D12QueryHeap* qh, ID3D12Resource* tsBuf, uint64_t tsFreq,
                     uint32_t srcW = 1920, uint32_t srcH = 1080) {
+        if (!useSm610) return false;
         if (useSm610) {
             return RunChunkedAsync(q, fence, fv, ev, rgbSrc, depSrc, outDst, fIn, waitIn, fOut, sigOut,
                                    outputAsDelta, totalGpuMs, qh, tsBuf, tsFreq, srcW, srcH);

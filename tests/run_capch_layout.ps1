@@ -16,15 +16,7 @@ cmd /c "$out\build.bat"
 if (-not (Test-Path "$out\capch_layout_test.exe")) { "CAPCH_LAYOUT FAIL: build failed"; exit 1 }
 & "$out\capch_layout_test.exe"
 if ($LASTEXITCODE -ne 0) { exit 1 }
-$cap = Get-Content "$repo\src\capture_impl.h" -Raw
-$a = $cap.IndexOf('auto drawChCell = [&](int i) {')
-$b = $cap.IndexOf('auto drawChGroup', $a)
-$cell = $cap.Substring($a, $b - $a)
-if ($cell -match 'ledFn\(') { "CAPCH_LAYOUT FAIL: drawChCell still draws the LED through StatusFlags"; exit 1 }
-"  ok   drawChCell draws the LED inline, not through StatusFlags"
-$g = $cap.IndexOf('auto drawChGroup = [&]')
-$grp = $cap.Substring($g, 900)
-if ($grp -match '!ApiStatusFlags\(a\) && ImGui::GetCurrentContext\(\)') { "CAPCH_LAYOUT FAIL: channel groups still skip the two-column table when StatusFlags exists"; exit 1 }
-"  ok   channel groups use the two-column table in Standalone too"
+python "$repo\tests\check_capture_ui.py"
+if ($LASTEXITCODE -ne 0) { "CAPCH_LAYOUT FAIL"; exit 1 }
 "CAPCH_LAYOUT PASS"
 exit 0

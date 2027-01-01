@@ -11,7 +11,7 @@
 #include "model_display_name.h"
 
 namespace fs = std::filesystem;
-struct ModelFile { std::string net; int w, h; std::wstring path; bool priv; bool isDiffuserHist = false; };
+struct ModelFile { std::string net; int w, h; std::wstring path; bool priv; bool isDiffuserHist = false; bool isDiffuser = false; };
 static std::vector<ModelFile> g_models;
 static std::vector<std::string> g_netNames;
 static std::wstring g_privDir, g_dllDir;
