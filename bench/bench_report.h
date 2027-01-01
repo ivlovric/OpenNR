@@ -35,7 +35,7 @@ struct ElementRow {
 };
 
 struct BenchReport {
-    std::string toolVersion = "3.4.0";
+    std::string toolVersion = "3.4.1";
     std::string gpuName;
     uint32_t vendorId = 0;
     uint32_t deviceId = 0;

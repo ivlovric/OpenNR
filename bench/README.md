@@ -6,7 +6,7 @@ Run it with no arguments on any DirectX 12 GPU from Intel, NVIDIA, AMD or anothe
 
 ## Get it
 
-- **Prebuilt package:** download `OpenNR_Bench_v3.4.0.zip` from the [OpenNR releases](https://github.com/ivlovric/OpenNR/releases) and unzip it.
+- **Prebuilt package:** download `OpenNR_Bench_v3.4.1.zip` from the [OpenNR releases](https://github.com/ivlovric/OpenNR/releases) and unzip it.
 - **From this repository:** build it with `bench\build_bench_package.bat [output-directory]`. The script builds `OpenNR_Bench.exe`, compiles the shader bundle from `src\diffuser_shaders`, and copies the OpenNR Enhancer kernels from `models\linalg\enhancer_v1`. It needs Visual Studio 2022 with the C++ tools and a DirectX Shader Compiler (`dxc.exe`, version 1.10 or newer) on `PATH` or in the Windows SDK.
 
 Requirements: Windows 10 or 11, a DirectX 12 GPU and its driver. The package includes the Agility SDK runtime in `D3D12\D3D12Core.dll`.

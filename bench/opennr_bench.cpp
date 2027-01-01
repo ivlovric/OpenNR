@@ -1521,7 +1521,7 @@ int main(int argc, char** argv) {
     rep.selectedVariant = sh.linName + ", " + sh.convName + ", " + sh.attnF16Name + (sh.attnI8Name.empty() ? "" : ", " + sh.attnI8Name);
     if (EnsureFocalShaders(g, sh)) { rep.focalShader = sh.focalName; rep.focalNote = sh.focalReason; }
     else { rep.focalShader = ""; rep.focalNote = sh.focalReason; }
-    printf("[OpenNR_Bench] OpenNR_Bench 3.4.0 - synthetic per-element benchmark, no arguments needed\n");
+    printf("[OpenNR_Bench] OpenNR_Bench 3.4.1 - synthetic per-element benchmark, no arguments needed\n");
     printf("[OpenNR_Bench] Selected shaders: %s | focal attention: %s\n", rep.selectedVariant.c_str(),
            rep.focalShader.empty() ? "unavailable" : rep.focalShader.c_str());
     fflush(stdout);
