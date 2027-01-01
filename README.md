@@ -2,9 +2,9 @@
 
 # OpenNR
 
-[![Website](https://img.shields.io/badge/Website-opennr.dev-0A7EA4)](https://opennr.dev) [![Version](https://img.shields.io/badge/Version-v1.1-blue)](https://github.com/ivlovric/OpenNR/releases) [![Build](https://img.shields.io/badge/Build-2026--12--31-informational)](https://github.com/ivlovric/OpenNR/releases) [![Code license: MIT](https://img.shields.io/badge/Code%20license-MIT-green)](LICENSE) [![Hugging Face Model](https://img.shields.io/badge/Hugging%20Face-Model-FFD21E?logo=huggingface&logoColor=black)](https://huggingface.co/Ivlovric/OpenNR) [![Platform](https://img.shields.io/badge/Platform-DirectX%2012%20%2F%20Windows-lightgrey)](#gpu--driver-requirements)
+[![Website](https://img.shields.io/badge/Website-opennr.dev-0A7EA4)](https://opennr.dev) [![Version](https://img.shields.io/badge/Version-v1.1-blue)](https://github.com/ivlovric/OpenNR/releases) [![Build](https://img.shields.io/badge/Build-2027--01--01-informational)](https://github.com/ivlovric/OpenNR/releases) [![Code license: MIT](https://img.shields.io/badge/Code%20license-MIT-green)](LICENSE) [![Hugging Face Model](https://img.shields.io/badge/Hugging%20Face-Model-FFD21E?logo=huggingface&logoColor=black)](https://huggingface.co/Ivlovric/OpenNR) [![Platform](https://img.shields.io/badge/Platform-DirectX%2011%20%7C%20DirectX%2012%20%7C%20Vulkan%20%2F%20Windows-lightgrey)](#gpu--driver-requirements)
 
-**OpenNR** is an open, pure DirectX 12 HLSL real-time neural rendering plugin for PC games. It runs neural enhancers, 1-step neural diffusers, and ray-reconstruction denoisers directly inside a game's DX12 command stream using Shader Model 6.10 LinAlg Matrix (`dx::linalg`), with an automatic `cs_6_2` HLSL fallback for OpenNR Enhancer and OpenNR Denoiser, while OpenNR Diffuser models require SM 6.10 LinAlg—with zero vendor runtime dependencies (no TensorRT, OpenVINO, or ROCm DLLs required).
+**OpenNR** is an open HLSL real-time neural rendering plugin for PC games. OptiScaler mode covers DirectX 11, DirectX 12 and Vulkan games. Standalone covers DirectX 11 and DirectX 12 games. It runs neural enhancers, 1-step neural diffusers, and ray-reconstruction denoisers on DirectX 12 using Shader Model 6.10 LinAlg Matrix (`dx::linalg`), with an automatic `cs_6_2` HLSL fallback for OpenNR Enhancer and OpenNR Denoiser, while OpenNR Diffuser models require SM 6.10 LinAlg—with zero vendor runtime dependencies (no TensorRT, OpenVINO, or ROCm DLLs required).
 
 **Website:** [opennr.dev](https://opennr.dev): models, comparisons, install guide and research.
 
@@ -41,7 +41,7 @@ See [Creating Custom Diffuser Styles](docs/creating_styles.md) and `tools/make_k
 ## Operating Modes
 
 ### Mode 1: OptiScaler (Recommended for games with an upscaler)
-Supports **DX12**, **Vulkan**, and **DX11** (via OptiScaler's `Dx11withDx12` bridge) with full SM 6.10 LinAlg acceleration.
+OptiScaler mode covers **DirectX 11**, **DirectX 12** and **Vulkan** games. DirectX 11 uses OptiScaler's `Dx11withDx12` bridge, and Vulkan uses OptiScaler's VK-on-12 bridge.
 1. Install OptiScaler in your game directory.
 2. Place `OpenNR.dll` and your `models/` folder in OptiScaler's plugin/custom upscaler directory and select **OpenNR** as the upscaler (for DX11 games, set `Dx11Upscaler = OpenNR` in `OptiScaler.ini`).
 3. Open OptiScaler's menu using **OptiScaler's own configured hotkey** and open the **OpenNR** tab.
